@@ -10,6 +10,7 @@ export const OUTPUT_FORMATS = [
   { key: 'fhd', label: 'Full HD', width: 1920, height: 1080 },
   { key: 'wuxga', label: 'WUXGA', width: 1920, height: 1200 },
   { key: 'uhd', label: 'UHD', width: 3840, height: 2160 },
+  { key: 'wquxga', label: 'WQUXGA', width: 3840, height: 2400 },
   { key: 'dci4k', label: 'DCI 4K', width: 4096, height: 2160 },
 ] as const;
 
