@@ -259,7 +259,7 @@ export function ObjectBarField({
   };
 
   return (
-    <Tooltip content={focused ? '' : `${title}, px`} passThrough>
+    <Tooltip content={focused ? '' : disabled ? title : `${title}, px`} passThrough>
       <span className="relative inline-flex">
         <label htmlFor={id} className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center text-caption text-fg-subtle">
           {axis}

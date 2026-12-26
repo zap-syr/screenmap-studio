@@ -84,11 +84,14 @@ export function getOffsetLabel(rect: Rect, bounds: Bounds): string {
   return `TL:${Math.round(rect.x - bounds.minX)},${Math.round(rect.y - bounds.minY)}`;
 }
 
-/** Caption of a screen on the interactive canvas, worded like the Position fields: "NAME, W x H px, at X, Y". */
-export function getScreenCaption(name: string, rect: Rect, bounds: Bounds): string {
-  const x = Math.round(rect.x - bounds.minX);
-  const y = Math.round(rect.y - bounds.minY);
-  return `${name || 'Untitled'}, ${rect.width} x ${rect.height} px, at ${x}, ${y}`;
+/**
+ * Caption of a screen on the interactive canvas, worded like the Position fields: "NAME, W x H px, at X, Y". The
+ * position is left out while the bar of the selection shows it.
+ */
+export function getScreenCaption(name: string, rect: Rect, bounds: Bounds, position = true): string {
+  const size = `${name || 'Untitled'}, ${rect.width} x ${rect.height} px`;
+  if (!position) return size;
+  return `${size}, at ${Math.round(rect.x - bounds.minX)}, ${Math.round(rect.y - bounds.minY)}`;
 }
 
 /** Position for a new screen: to the right of the rightmost one, aligned to the top edge of the bounds. */

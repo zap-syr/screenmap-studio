@@ -8,13 +8,12 @@ import { usePatterns } from '../store/usePatterns';
 import { useProject } from '../store/useProject';
 import CanvasListSection from './canvas/CanvasListSection';
 import ScreenLibrary from './canvas/ScreenLibrary';
-import SelectionSection from './canvas/SelectionSection';
 import ExportFooter from './ExportFooter';
 import Checkbox from './ui/Checkbox';
 
 /**
  * Left panel of the Canvas view: Canvases and Project screens (fills the free height) in the scrolling part;
- * below it, always in view, Selection (position of the selected screens) and the export footer.
+ * below it, always in view, the export footer. The selected screens are positioned in the bar at them.
  */
 export default function CanvasSidebar() {
   const { patterns } = usePatterns();
@@ -68,8 +67,6 @@ export default function CanvasSidebar() {
           <ScreenLibrary />
         </div>
       </div>
-      {/* Pinned with the footer: the Position fields are always in view */}
-      <SelectionSection />
       <ExportFooter
         label={runningLabel ?? label}
         onExport={exportTargets}

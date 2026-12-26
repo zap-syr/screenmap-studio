@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { flushSync } from 'react-dom';
@@ -41,6 +49,9 @@ import { useCanvasUi } from '../store/useCanvasUi';
 import { usePatterns } from '../store/usePatterns';
 import { useProject } from '../store/useProject';
 import type { Bounds, Rect as CanvasRect } from '../types/canvas';
+import ScreenBar, { FIXED_POSITION_TITLE, POSITION_TITLE } from './canvas/ScreenBar';
+import ObjectBar, { type FieldStatus } from './ui/ObjectBar';
+import { isInObjectBar } from './ui/objectBarDom';
 import { isMacPlatform } from './ui/textHelpers';
 import { CANVAS_SHORTCUTS } from './viewport/shortcutRows';
 import ViewportStatusBar from './viewport/ViewportStatusBar';
@@ -65,6 +76,8 @@ const CAPTION_PADDING_PX = 6;
 /** Screens narrower than this on screen get no caption. */
 const CAPTION_MIN_WIDTH_PX = 32;
 const captionMeter = new Konva.Text({ fontSize: CAPTION_FONT_PX });
+/** Room the zoom toolbar takes, which the bar of the selection keeps off. */
+const ZOOM_TOOLBAR = { width: 230, height: 36, bottom: 12 };
 
 interface Guides {
   vertical: number[];
@@ -124,6 +137,11 @@ export default function InteractiveCanvas() {
   const [view, setView] = useState<CanvasView>(() => getCanvasView(viewKey) ?? { x: 0, y: 0, scale: 1 });
   const [guides, setGuides] = useState<Guides>(NO_GUIDES);
   const [marquee, setMarquee] = useState<CanvasRect | null>(null);
+  // A screen is held by the button that pressed it
+  const [pressed, setPressed] = useState(false);
+  const [fieldStatus, setFieldStatus] = useState<FieldStatus | null>(null);
+  // The selection for which a typed position was clamped: the hint says from where it counts
+  const [clampedFor, setClampedFor] = useState<string | null>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -236,6 +254,19 @@ export default function InteractiveCanvas() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedItemIds, selectAll, setSelection, removeItems, moveItems]);
+
+  useEffect(() => {
+    if (!pressed) return;
+    const release = () => setPressed(false);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('mouseup', release);
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('mouseup', release);
+      window.removeEventListener('blur', release);
+    };
+  }, [pressed]);
 
   /** The marquee from where it began to the pointer, and the selection it makes. */
   const updateMarquee = useCallback(() => {
@@ -358,7 +389,11 @@ export default function InteractiveCanvas() {
     if (e.evt.button !== 0) return; // other buttons bubble to the stage (middle button pans)
     e.cancelBubble = true;
     if (e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey) toggleSelection(itemId);
-    else if (!selectedSet.has(itemId)) selectItem(itemId);
+    else {
+      if (!selectedSet.has(itemId)) selectItem(itemId);
+      // The bar comes on release, so that it never lands under the pointer
+      setPressed(true);
+    }
   };
 
   /** Starts a drag: the whole selection moves if the dragged screen belongs to it. */
@@ -404,7 +439,9 @@ export default function InteractiveCanvas() {
    * mousedown, before the browser blurs the field: a typed position would be lost with the field, or be applied
    * after the drag. Flushed, so Konva handles the press with the committed positions.
    */
-  const endFieldEdit = () => {
+  const endFieldEdit = (e: ReactMouseEvent) => {
+    // A press in the bar of the selection is part of the edit
+    if (isInObjectBar(e.target)) return;
     const field = document.activeElement;
     if (field instanceof HTMLElement && isTextEntry(field)) flushSync(() => leaveField(field));
   };
@@ -470,6 +507,83 @@ export default function InteractiveCanvas() {
     addItem(patternId, { x: snap.x, y: snap.y });
     setGuides(NO_GUIDES);
   };
+
+  // ---- The bar of the selection ----
+  const toStage = (r: CanvasRect): CanvasRect => ({
+    x: view.x + r.x * view.scale,
+    y: view.y + r.y * view.scale,
+    width: r.width * view.scale,
+    height: r.height * view.scale,
+  });
+  const selectionKey = selectedEntries.map((r) => r.item.id).join(' ');
+  const others = itemRects.filter((r) => !selectedSet.has(r.item.id)).map((r) => r.rect);
+  // Captions in screen px: they do not scale with the zoom
+  const captions = new Map(
+    (bounds ? itemRects : []).flatMap(({ item, rect }) => {
+      const pattern = patterns.find((p) => p.id === item.patternId);
+      if (!pattern || !bounds) return [];
+      const shown = !selectedSet.has(item.id) || pressed;
+      const text = getScreenCaption(pattern.screenName, rect, bounds, shown);
+      // The spare pixel keeps a text that fits from being cut by rounding
+      const full = Math.ceil(captionMeter.measureSize(text).width) + 1 + CAPTION_PADDING_PX * 2;
+      const width = Math.min(full, rect.width * view.scale);
+      return [[item.id, { text, width, cut: full > width, name: pattern.screenName || 'Untitled' }] as const];
+    }),
+  );
+  const barTarget = selectionBounds && toStage(selectionBounds);
+  const barOwn: CanvasRect[] = [];
+  const barAvoid: CanvasRect[] = [
+    {
+      x: (size.width - ZOOM_TOOLBAR.width) / 2,
+      y: size.height - ZOOM_TOOLBAR.bottom - ZOOM_TOOLBAR.height,
+      width: ZOOM_TOOLBAR.width,
+      height: ZOOM_TOOLBAR.height,
+    },
+  ];
+  for (const { item, rect } of itemRects) {
+    const on = toStage(rect);
+    const caption = captions.get(item.id);
+    const own = selectedSet.has(item.id);
+    if (!own) barAvoid.push(on);
+    if (caption && caption.width >= CAPTION_MIN_WIDTH_PX) {
+      (own ? barOwn : barAvoid).push({
+        x: on.x,
+        y: on.y - CAPTION_HEIGHT_PX - 3,
+        width: caption.width,
+        height: CAPTION_HEIGHT_PX,
+      });
+    }
+  }
+
+  // ---- Status bar ----
+  const metrics = [...getCanvasMetrics(resolution, itemRects.length)];
+  if (selectedEntries.length > 1 && selectionBounds) {
+    metrics.push(`${selectedEntries.length} selected: ${selectionBounds.width} x ${selectionBounds.height} px`);
+  } else if (selectedEntries.length === 1 && selectionBounds) {
+    // What the caption has no room for
+    const caption = captions.get(selectionKey);
+    if (caption && (caption.cut || caption.width < CAPTION_MIN_WIDTH_PX)) {
+      metrics.push(`${caption.name}: ${selectionBounds.width} x ${selectionBounds.height} px`);
+    }
+  }
+  let hint: string | undefined;
+  let hintTone: 'warning' | 'error' | undefined;
+  if (fieldStatus) {
+    hint = fieldStatus.text;
+    if (fieldStatus.tone !== 'info') hintTone = fieldStatus.tone;
+  } else if (selectedEntries.length === 0) {
+    if (itemRects.length > 0 && !marquee) hint = 'Click a screen to edit its position.';
+  } else if (clampedFor === selectionKey) {
+    hint = `${POSITION_TITLE}.`;
+    hintTone = 'warning';
+  } else if (others.length === 0) {
+    hint = `${FIXED_POSITION_TITLE}.`;
+  } else if (selectedEntries.length > 1) {
+    hint = `X and Y move ${selectedEntries.length === 2 ? 'both' : 'them'} together.`;
+  } else {
+    const { snapping } = appSettings.getState();
+    hint = `Alt ${snapping ? 'disables snapping' : 'turns snapping on'}. Enter: type X and Y.`;
+  }
 
   const step = getGridStep(view.scale);
   const left = -view.x / view.scale;
@@ -589,15 +703,10 @@ export default function InteractiveCanvas() {
             <Layer listening={false}>
               {/* Captions (name, size, position; read-only) above the screens, so no other screen covers them.
                   Each is as wide as its text, at most as wide as its screen. */}
-              {bounds &&
-                itemRects.map(({ item, rect }) => {
-                  const pattern = patterns.find((p) => p.id === item.patternId);
-                  if (!pattern) return null;
-                  const caption = getScreenCaption(pattern.screenName, rect, bounds);
-                  // The spare pixel keeps a text that fits from being cut by rounding
-                  const fullWidth = Math.ceil(captionMeter.measureSize(caption).width) + 1 + CAPTION_PADDING_PX * 2;
-                  const width = Math.min(fullWidth, rect.width * view.scale);
-                  if (width < CAPTION_MIN_WIDTH_PX) return null;
+              {itemRects.map(({ item, rect }) => {
+                  const caption = captions.get(item.id);
+                  if (!caption || caption.width < CAPTION_MIN_WIDTH_PX) return null;
+                  const { width, text } = caption;
                   const height = CAPTION_HEIGHT_PX / view.scale;
                   return (
                     <Group key={item.id} x={rect.x} y={rect.y - height - 3 / view.scale}>
@@ -609,7 +718,7 @@ export default function InteractiveCanvas() {
                         verticalAlign="middle"
                         wrap="none"
                         ellipsis
-                        text={caption}
+                        text={text}
                         fontSize={fontSize}
                         fill={selectedSet.has(item.id) ? colors.selection : colors.caption}
                         perfectDrawEnabled={false}
@@ -663,6 +772,28 @@ export default function InteractiveCanvas() {
           </Stage>
         )}
 
+        {barTarget && selectionBounds && (
+          // Keyed by the selection: a half-typed value never lands on another one
+          <ObjectBar
+            key={`${activeCanvas.id}|${selectionKey}`}
+            label={selectedEntries.length === 1 ? 'Selected screen' : 'Selected screens'}
+            target={barTarget}
+            view={size}
+            own={barOwn}
+            avoid={barAvoid}
+            hidden={pressed || marquee !== null}
+            keyboardEntry
+          >
+            <ScreenBar
+              selection={selectionBounds}
+              others={others}
+              onMove={(dx, dy) => moveItems(selectedEntries.map((r) => r.item.id), dx, dy)}
+              onClamped={() => setClampedFor(selectionKey)}
+              onStatus={setFieldStatus}
+            />
+          </ObjectBar>
+        )}
+
         <ZoomToolbar
           scale={view.scale}
           onZoomIn={() => zoomBy(BUTTON_ZOOM_STEP)}
@@ -683,7 +814,9 @@ export default function InteractiveCanvas() {
         )}
       </div>
       <ViewportStatusBar
-        metrics={getCanvasMetrics(resolution, itemRects.length)}
+        metrics={metrics}
+        hint={hint}
+        hintTone={hintTone}
         shortcutsTitle="Canvas shortcuts"
         shortcuts={CANVAS_SHORTCUTS}
       />

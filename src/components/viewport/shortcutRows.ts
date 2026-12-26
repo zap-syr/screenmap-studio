@@ -109,6 +109,7 @@ export const CANVAS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Esc', action: 'Clear the selection' },
   { keys: 'Arrows', action: 'Nudge by 1 px (Shift: 10 px)' },
   { keys: 'Delete', action: 'Remove from the canvas' },
+  { keys: 'Enter', action: 'Type X and Y of the selection' },
   ...HISTORY_ROWS,
   { keys: 'Alt+drag', action: 'Move with snapping off or on' },
   ...ZOOM_ROWS,
