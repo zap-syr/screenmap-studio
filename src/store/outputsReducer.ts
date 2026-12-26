@@ -29,7 +29,8 @@ import {
 } from '../lib/outputMap/formats';
 import { getPlacedSlice } from '../lib/outputMap/geometry';
 import { addScreen, autoPlace, placeScreenAt } from '../lib/outputMap/place';
-import type { MediaOutput, OutputMap } from '../types/outputMap';
+import { setSliceRegion } from '../lib/outputMap/region';
+import type { MediaOutput, OutputMap, PanelSpan } from '../types/outputMap';
 import type { PatternConfig } from '../types/pattern';
 
 export interface OutputsState {
@@ -69,6 +70,8 @@ export type OutputsAction =
   /** A typed position; an axis that is left out stays. */
   | { type: 'outputs/setPosition'; sliceId: string; x?: number; y?: number }
   | { type: 'outputs/rotate'; sliceIds: readonly string[] }
+  /** Other columns and rows of the screen; the panels that stay do not move. */
+  | { type: 'outputs/setRegion'; sliceId: string; span: PanelSpan }
   | { type: 'outputs/split'; sliceId: string; split: Split; seed: string }
   | { type: 'outputs/acceptGrid'; patternId: string }
   | { type: 'outputs/select'; sliceIds: readonly string[] }
@@ -246,6 +249,9 @@ export function outputsReducer<S extends OutputsState>(state: S, action: Outputs
 
     case 'outputs/rotate':
       return edit(state, (map) => action.sliceIds.reduce((m, id) => rotateSlice(m, id, patterns), map));
+
+    case 'outputs/setRegion':
+      return edit(state, (map) => setSliceRegion(map, action.sliceId, action.span, patterns));
 
     case 'outputs/removeSlices':
       return edit(state, (map) => action.sliceIds.reduce(removeSlice, map));

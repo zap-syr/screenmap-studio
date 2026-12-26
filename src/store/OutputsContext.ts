@@ -1,7 +1,7 @@
 import { createContext } from 'react';
 import type { Split } from '../lib/outputMap/edit';
 import type { AddOutputsRequest } from '../lib/outputMap/formats';
-import type { MediaOutput, OutputMap } from '../types/outputMap';
+import type { MediaOutput, OutputMap, PanelSpan } from '../types/outputMap';
 
 export interface OutputsContextValue {
   maps: OutputMap[];
@@ -28,6 +28,7 @@ export interface OutputsContextValue {
   moveSlices: (sliceIds: string[], dx: number, dy: number) => void;
   setPosition: (sliceId: string, position: { x?: number; y?: number }) => void;
   rotate: (sliceIds: string[]) => void;
+  setRegion: (sliceId: string, span: PanelSpan) => void;
   removeSlices: (sliceIds: string[]) => void;
   split: (sliceId: string, split: Split) => void;
   acceptGrid: (patternId: string) => void;

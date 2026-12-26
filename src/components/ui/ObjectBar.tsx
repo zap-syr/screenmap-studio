@@ -67,9 +67,9 @@ export default function ObjectBar({
       const control = ref.current?.querySelector<HTMLElement>(
         enter ? 'input:not(:disabled)' : 'input:not(:disabled), button:not(:disabled)',
       );
-      if (!control) return;
-      e.preventDefault();
-      control.focus();
+      control?.focus();
+      // A bar that is out of sight takes no focus, and the key stays what it was
+      if (control && document.activeElement === control) e.preventDefault();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -135,6 +135,8 @@ interface ObjectBarFieldProps {
   /** What the position is measured from, for the tooltip and the status bar. */
   title: string;
   min?: number;
+  /** Says in the status bar what `min` is measured from, for example ", from the left of the canvas". */
+  minNote?: string;
   disabled?: boolean;
   /** Shows a dash: the value of a dimmed field that means nothing. */
   blank?: boolean;
@@ -163,6 +165,7 @@ export function ObjectBarField({
   position,
   title,
   min = 0,
+  minNote = '',
   disabled = false,
   blank = false,
   onCommit,
@@ -198,7 +201,14 @@ export function ObjectBarField({
   const problem: FieldStatus | null = live ?? (notice ? { tone: 'warning', text: notice.text } : null);
 
   const tone = problem?.tone ?? null;
-  const statusText = problem ? `${axis}: ${problem.text}` : focused ? title : null;
+  // While typing it also says what becomes of the text
+  let outcome = '';
+  if (live?.tone === 'error') outcome = `. Esc goes back to ${value}.`;
+  else if (live && check.kind !== 'error') {
+    const low = check.value < min;
+    outcome = `${low ? minNote : ''}. Enter applies ${low ? min : MAX_POSITION_PX}.`;
+  }
+  const statusText = problem ? `${axis}: ${problem.text}${outcome}` : focused ? title : null;
   useEffect(() => {
     if (statusText === null) return;
     onStatus?.({ tone: tone ?? 'info', text: statusText });

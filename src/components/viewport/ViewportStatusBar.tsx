@@ -29,6 +29,8 @@ interface ViewportStatusBarProps {
   notices?: ReadonlyArray<StatusNotice>;
   /** A one-line hint for the gesture in progress; the line is always reserved, so a hint never moves anything. */
   hint?: string;
+  /** Colors a hint that says what is wrong with the text being typed. */
+  hintTone?: 'warning' | 'error';
   /** Warnings matter more than the rest: in a narrow bar the hint goes first, then the metrics, kept notices never. */
   noticesFirst?: boolean;
   shortcutsTitle: string;
@@ -50,6 +52,7 @@ export default function ViewportStatusBar({
   keptMetrics = 1,
   notices = [],
   hint,
+  hintTone,
   noticesFirst,
   shortcutsTitle,
   shortcuts,
@@ -136,7 +139,11 @@ export default function ViewportStatusBar({
       {/* Always rendered with a minimum width: the space for the hint is reserved, so showing it moves nothing */}
       {/* Where the chips come first, the gap before the hint is part of it: a hint with no room costs one gap, not two */}
       <Tooltip content={hint ?? ''} onlyWhenTruncated className={`flex-1 ${noticesFirst ? '-ml-3 min-w-0' : 'min-w-24'}`}>
-        <span className={`w-full min-w-0 truncate text-fg-subtle ${noticesFirst ? 'pl-3' : ''}`}>{hint}</span>
+        <span
+          className={`w-full min-w-0 truncate ${hintTone ? TONE_CLASS[hintTone] : 'text-fg-subtle'} ${noticesFirst ? 'pl-3' : ''}`}
+        >
+          {hint}
+        </span>
       </Tooltip>
 
       <ShortcutsPopover title={shortcutsTitle} rows={shortcuts} />

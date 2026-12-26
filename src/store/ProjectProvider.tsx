@@ -441,6 +441,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       moveSlices: (sliceIds, dx, dy) => dispatch({ type: 'outputs/moveSlices', sliceIds, dx, dy }),
       setPosition: (sliceId, position) => dispatch({ type: 'outputs/setPosition', sliceId, ...position }),
       rotate: (sliceIds) => dispatch({ type: 'outputs/rotate', sliceIds }),
+      setRegion: (sliceId, span) => dispatch({ type: 'outputs/setRegion', sliceId, span }),
       removeSlices: (sliceIds) => dispatch({ type: 'outputs/removeSlices', sliceIds }),
       split: (sliceId, split) => dispatch({ type: 'outputs/split', sliceId, split, seed: randomId() }),
       acceptGrid: (patternId) => dispatch({ type: 'outputs/acceptGrid', patternId }),

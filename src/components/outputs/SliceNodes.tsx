@@ -8,15 +8,8 @@ import type { CanvasColors } from '../../lib/canvasColors';
 import { getScreenTopSide, type PlacedSlice } from '../../lib/outputMap/geometry';
 import { THEMES } from '../../lib/themes';
 import type { Rect } from '../../types/canvas';
+import { DETAILS_FONT, NAME_FONT, TOP_BAR, TOP_FONT, TOP_NAME_ROOM, getLabelLayout } from './sliceLabelLayout';
 
-const TOP_BAR = 4;
-const TOP_FONT = 11;
-/** A slice with less than this on either side has the bar alone, without "screen top". */
-const TOP_NAME_ROOM = 72;
-const NAME_FONT = 12;
-const DETAILS_FONT = 11;
-const nameMeter = new Konva.Text({ fontSize: NAME_FONT, fontStyle: 'bold' });
-const detailsMeter = new Konva.Text({ fontSize: DETAILS_FONT });
 const topMeter = new Konva.Text({ fontSize: TOP_FONT });
 
 /**
@@ -152,33 +145,14 @@ interface SliceLabelProps {
   colors: CanvasColors;
 }
 
-/** What of a slice is beside the mark of its screen's top, where that stands upright at a side. */
-function besideTopMark(rect: Rect, rotation: PlacedSlice['slice']['rotation']): Rect {
-  const side = getScreenTopSide(rotation);
-  if ((side !== 'left' && side !== 'right') || rect.width < 16 || rect.height < 16) return rect;
-  // The bar, and with room for it the plate of "screen top" next to it
-  const band = Math.min(rect.width, rect.height) >= TOP_NAME_ROOM ? 4 + TOP_BAR + TOP_FONT + 2 : 2 + TOP_BAR;
-  return { ...rect, x: side === 'left' ? rect.x + band : rect.x, width: rect.width - band };
-}
-
 /** Name and place of a slice in its middle; less of it the smaller the slice is. */
-export function SliceLabel({ rect: slice, name, details, mark, colors }: SliceLabelProps): ReactNode {
-  const rect = mark === undefined ? slice : besideTopMark(slice, mark);
-  const nameWidth = Math.ceil(nameMeter.measureSize(name).width) + 1;
-  const small = rect.width < nameWidth + 16 || rect.height < 48;
-  const padding = small ? { x: 4, y: 2 } : { x: 8, y: 3 };
-  const room = rect.width - 4 - padding.x * 2;
-  if (room < 20 || rect.height < 20) return null;
-  const line =
-    rect.height < 40
-      ? undefined
-      : details.map((text) => ({ text, width: Math.ceil(detailsMeter.measureSize(text).width) + 1 })).find((d) => d.width <= room);
-  const inner = Math.min(room, Math.max(nameWidth, line?.width ?? 0));
-  const width = inner + padding.x * 2;
-  const height = 16 + (line ? 14 : 0) + padding.y * 2;
+export function SliceLabel({ rect, name, details, mark, colors }: SliceLabelProps): ReactNode {
+  const layout = getLabelLayout(rect, name, details, mark);
+  if (!layout) return null;
+  const { x, y, width, height, padding, inner, line } = layout;
 
   return (
-    <Group x={rect.x + (rect.width - width) / 2} y={rect.y + (rect.height - height) / 2}>
+    <Group x={x} y={y}>
       <KonvaRect width={width} height={height} fill={colors.labelBackground} cornerRadius={6} />
       <Text
         x={padding.x}
@@ -204,7 +178,7 @@ export function SliceLabel({ rect: slice, name, details, mark, colors }: SliceLa
           align="center"
           verticalAlign="middle"
           wrap="none"
-          text={line.text}
+          text={line}
           fontSize={DETAILS_FONT}
           fill={colors.caption}
           perfectDrawEnabled={false}

@@ -469,6 +469,7 @@ function applyAction(state: ProjectState, action: Exclude<ProjectAction, History
     case 'outputs/moveSlices':
     case 'outputs/setPosition':
     case 'outputs/rotate':
+    case 'outputs/setRegion':
     case 'outputs/split':
     case 'outputs/acceptGrid':
     case 'outputs/select':
