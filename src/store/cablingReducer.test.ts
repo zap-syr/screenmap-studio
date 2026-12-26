@@ -306,3 +306,105 @@ describe('syncCabling', () => {
     expect(power(next, 'CENTER').chains.map((c) => c.circuit)).toEqual([2]);
   });
 });
+
+describe('the stage commands', () => {
+  const figures: CablingAction = { type: 'cabling/panelPower', id: 'CENTER', patch: { maxW: 210 } };
+  const byHand = () => state([CENTER, IMAG_L], { ...createCablingSetup(), controller: { ...MX40, units: 2 } });
+  const path = columns(6, [1, 2]);
+
+  it('gives a new chain the port asked for, while it is free', () => {
+    const draw = (from: CablingState, column: number, port: number) => run(from, {
+      type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: null, path: columns(6, [column]),
+      port: { unit: 2, port },
+    });
+    const one = draw(byHand(), 1, 5);
+    expect(ports(one, 'CENTER')).toEqual(['2:5']);
+    // Held by the first chain, so the second one is given one as any chain
+    expect(ports(draw(one, 2, 5), 'CENTER')[1]).not.toBe('2:5');
+  });
+
+  it('gives a new circuit the number and phase asked for, while the number is free', () => {
+    const from = run(byHand(), figures);
+    const draw = (s: CablingState, column: number) => run(s, {
+      type: 'cabling/drawChain', mode: 'power', id: 'CENTER', index: null, path: columns(6, [column]),
+      circuit: 7, phase: 2,
+    });
+    const one = draw(from, 1);
+    expect(power(one, 'CENTER').chains[0]).toMatchObject({ circuit: 7 });
+    expect(power(draw(one, 2), 'CENTER').chains[1]!.circuit).toBe(1);
+  });
+
+  it('turns a chain round and keeps its port', () => {
+    const from = run(byHand(), { type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: null, path });
+    const next = run(from, { type: 'cabling/reverse', mode: 'data', id: 'CENTER', index: 0 });
+    expect(data(next, 'CENTER').chains[0]!.panels).toEqual([...path].reverse());
+    expect(ports(next, 'CENTER')).toEqual(ports(from, 'CENTER'));
+    expect(run(from, { type: 'cabling/reverse', mode: 'data', id: 'CENTER', index: 9 })).toBe(from);
+    expect(run(from, { type: 'cabling/reverse', mode: 'power', id: 'CENTER', index: 0 })).toBe(from);
+  });
+
+  it('turns an automatic plan into one by hand without changing it', () => {
+    const from = state([CENTER], routed([CENTER]));
+    const next = run(from, { type: 'cabling/manual', mode: 'data', id: 'CENTER' });
+    expect(data(next, 'CENTER').edited).toBe(true);
+    expect(ports(next, 'CENTER')).toEqual(ports(from, 'CENTER'));
+    expect(run(next, { type: 'cabling/manual', mode: 'data', id: 'CENTER' })).toBe(next);
+    expect(run(byHand(), { type: 'cabling/manual', mode: 'data', id: 'CENTER' })).toEqual(byHand());
+  });
+
+  it('turns an automatic plan without a result into an empty one by hand', () => {
+    const from = run(state([CENTER], createCablingSetup()), { type: 'cabling/autoRoute', mode: 'data', id: 'CENTER' });
+    const next = run(from, { type: 'cabling/manual', mode: 'data', id: 'CENTER' });
+    expect(data(next, 'CENTER')).toMatchObject({ edited: true, chains: [] });
+  });
+
+  it('clears the routing of several screens', () => {
+    const from = state(PROJECT, routed(PROJECT));
+    const next = run(from, { type: 'cabling/clearScreens', mode: 'data', ids: ['MAIN', 'CENTER'] });
+    expect(next.cabling.screens.MAIN!.data).toBeNull();
+    expect(next.cabling.screens.CENTER!.data).toBeNull();
+    expect(next.cabling.screens[IMAG_L.id]!.data).not.toBeNull();
+    expect(run(next, { type: 'cabling/clearScreens', mode: 'data', ids: ['MAIN'] })).toBe(next);
+  });
+
+  it('fixes a chain over its port and leaves the others', () => {
+    const long = columns(6, [1, 2, 3, 4, 5, 6, 7, 8]);
+    const from = run(
+      byHand(),
+      { type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: null, path: columns(6, [18]) },
+      { type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: null, path: long },
+    );
+    const over = (s: CablingState) =>
+      resolveDataCabling(s.patterns, s.cabling).screens[0]!.chains.filter((c) => c.load?.level === 'over').length;
+    expect(over(from)).toBe(1);
+    const next = run(from, { type: 'cabling/fix', mode: 'data', id: 'CENTER', indices: [1] });
+    expect(over(next)).toBe(0);
+    expect(data(next, 'CENTER').chains[0]).toEqual(data(from, 'CENTER').chains[0]);
+    expect(data(next, 'CENTER').chains.slice(1).flatMap((c) => c.panels)).toEqual(long);
+    expect(run(next, { type: 'cabling/fix', mode: 'data', id: 'CENTER', indices: [1] })).toBe(next);
+  });
+
+  it('fixes a circuit over its breaker', () => {
+    const from = run(byHand(), figures, {
+      type: 'cabling/drawChain', mode: 'power', id: 'CENTER', index: null, path: columns(6, [1, 2, 3, 4]),
+    });
+    const next = run(from, { type: 'cabling/fix', mode: 'power', id: 'CENTER', indices: [0] });
+    const result = resolveProjectPower(next.patterns, next.cabling).screens[0]!;
+    expect(result.chains.length).toBeGreaterThan(1);
+    expect(result.chains.every((c) => c.load!.level !== 'over')).toBe(true);
+    expect(result.chains[0]!.circuit).toBe(1);
+    expect(result.chains.flatMap((c) => c.panels)).toEqual(columns(6, [1, 2, 3, 4]));
+  });
+
+  it('routes the free panels and leaves the chains there are', () => {
+    const from = run(byHand(), figures, { type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: null, path });
+    for (const mode of ['data', 'power'] as const) {
+      const next = run(from, { type: 'cabling/routeRest', mode, id: 'CENTER' });
+      const chains = next.cabling.screens.CENTER![mode]!.chains;
+      expect(next.cabling.screens.CENTER![mode]!.edited).toBe(true);
+      expect(new Set(chains.flatMap((c) => c.panels)).size).toBe(18 * 6);
+      if (mode === 'data') expect(chains[0]).toEqual(data(from, 'CENTER').chains[0]);
+      expect(run(next, { type: 'cabling/routeRest', mode, id: 'CENTER' })).toBe(next);
+    }
+  });
+});

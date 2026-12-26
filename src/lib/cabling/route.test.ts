@@ -65,7 +65,7 @@ describe('autoRoute', () => {
     const cut = { cols: 3, rows: 2, removedPanels: ['1,2', '2,2'], physicalWidthMm: 500, physicalHeightMm: 500 };
     const chains = autoRoute(cut, createRouteSettings(), atMost(10))!;
     expect(chains).toEqual([['2,1', '1,1', '1,3', '2,3']]);
-    expect(findJumpers(chains[0]!, cut)).toEqual([{ from: '1,1', to: '1,3', lengthMm: 1000, crossesGap: true }]);
+    expect(findJumpers(chains[0]!, cut)).toEqual([{ from: '1,1', to: '1,3', lengthMm: 1000, passes: true }]);
   });
 
   it('counts the rectangle around a chain for controllers that do', () => {

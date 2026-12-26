@@ -44,8 +44,8 @@ function getLineExtent(line: readonly PanelKey[]): Extent {
   return { ...getExtent([line[0]!, line.at(-1)!]), count: line.length };
 }
 
-/** Cuts a path into pieces as long as they fit. */
-function cutPath(path: readonly PanelKey[], fits: Fits): PanelKey[][] {
+/** Cuts a path into pieces as long as they fit. A panel that does not fit alone is a piece of its own. */
+export function cutPath(path: readonly PanelKey[], fits: Fits): PanelKey[][] {
   const pieces: PanelKey[][] = [];
   let piece: PanelKey[] = [];
   let extent = EMPTY_EXTENT;

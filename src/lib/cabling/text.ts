@@ -293,6 +293,49 @@ export function formatCircuitOverload(
   return `${over} Move ${formatCount(excess, 'panel')} to another circuit.`;
 }
 
+/** "2 circuits are above the limit: C1 by 3 panels, C2 by 2." */
+export function formatAllOverloads(
+  what: 'port' | 'circuit',
+  chains: readonly { name: string; excess: number }[],
+): string {
+  const over = chains
+    .map(({ name, excess }, i) => `${name} by ${i === 0 ? formatCount(excess, 'panel') : excess}`)
+    .join(', ');
+  return `${chains.length} ${what}s are above the limit: ${over}.`;
+}
+
+/** Over, and no port for what would be moved; with the most units there are there is only advice left. */
+export function formatNoPortToFix(names: readonly string[], unit: string | null, canAdd: boolean): string {
+  const over = names.length === 1 ? `${names[0]} is over.` : `${names.length} ports are over.`;
+  if (!canAdd) return `${over} Remove a chain or change the controller.`;
+  return `${over} No port is free${unit ? ` on unit ${unit}` : ''}.`;
+}
+
+export const PANEL_OVER_CIRCUIT_FIX_TEXT =
+  'One panel draws more than a circuit allows. Check the panel figures or the breaker.';
+export const PANEL_OVER_PORT_FIX_TEXT =
+  'One panel has more pixels than a port carries. Check the controller or the port limit.';
+
+/** "Up to 650,000 px per port"; Brompton also limits the panels. */
+export function formatPortLimit(portPx: number, maxPanels: number | null): string {
+  const panels = maxPanels === null ? '' : ` and ${formatCount(maxPanels, 'panel')}`;
+  return `Up to ${formatInt(portPx)} px${panels} per port`;
+}
+
+/** "C2 split: 3 panels moved to C3", the words of the Undo toast after "Fix". */
+export function formatSplit(
+  what: 'port' | 'circuit',
+  split: readonly string[],
+  moved: number,
+  added: readonly string[],
+): string {
+  const who = split.length === 1 ? `${split[0]} split` : `${split.length} ${what}s split`;
+  return `${who}: ${formatCount(moved, 'panel')} moved to ${joinList(added)}`;
+}
+
+export const formatRouted = (what: 'port' | 'circuit', panels: number, chains: number) =>
+  `Routed ${formatCount(panels, 'panel')} on ${chains === 1 ? `a new ${what}` : `new ${what}s`}`;
+
 /**
  * "MAIN needs 40 ports, units A and B give 20 with backup. 200 panels are in chains without a port." When other
  * screens hold ports the number left for this one is named, and when the pixels run out, the limit of a unit.
@@ -467,13 +510,13 @@ export const ZOOM_FOR_CIRCUITS_CAPTION: Caption = {
 };
 export const GAPS_CAPTION: Caption = {
   full:
-    'Dashed: the jumper crosses removed panels. The figure is the distance between panel centers, ' +
+    'Dashed: the jumper passes panels without feeding them. The figure is the distance between panel centers, ' +
     'the cable must be longer.',
-  short: 'Dashed: over a gap',
+  short: 'Dashed: passes panels',
 };
 export const GAPS_ZOOM_CAPTION: Caption = {
-  full: 'Dashed: the jumper crosses removed panels. Zoom in to read the jumper lengths.',
-  short: 'Dashed: over a gap, zoom in for lengths',
+  full: 'Dashed: the jumper passes panels without feeding them. Zoom in to read the jumper lengths.',
+  short: 'Dashed: passes panels, zoom in for lengths',
 };
 export const EDGE_NUMBERS_CAPTION: Caption = {
   full: 'Cells under 40 px show column and row numbers on the edges instead of panel labels.',

@@ -277,7 +277,7 @@ export interface StageNotice {
 }
 
 /**
- * The chips of the status bar: the number of red boxes of the sidebar, jumpers over removed panels and panels that
+ * The chips of the status bar: the number of red boxes of the sidebar, jumpers that pass panels by and panels that
  * nothing feeds.
  */
 export function getStageNotices(findings: readonly Finding[], messages: readonly ViewMessage[]): StageNotice[] {
@@ -297,7 +297,7 @@ export function getStageNotices(findings: readonly Finding[], messages: readonly
       notices.push({
         id: finding.kind,
         text: formatGapJumpers(finding.jumpers.length),
-        details: 'They cross removed panels. The figure on a jumper is the distance between panel centers.',
+        details: 'They pass panels without feeding them. The figure on a jumper is the distance between panel centers.',
         keep: true,
       });
     } else if (finding.kind === 'unconnected') {

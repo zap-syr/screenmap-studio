@@ -106,6 +106,37 @@ describe('cabling follows the screens', () => {
   });
 });
 
+describe('the offer to undo', () => {
+  const offer = (s: ProjectState) => {
+    const { before, name, after } = describeDeletion(s.lastDeletion!);
+    return `${before}${name}${after}`;
+  };
+
+  it('says how many screens were cleared, in one step', () => {
+    const from = open();
+    const cleared = run(from, { type: 'cabling/clearScreens', mode: 'data', ids: ['CENTER', IMAG_L.id] });
+    expect(offer(cleared)).toBe('Cleared the data routing of 2 screens');
+    expect(chains(undo(cleared))).toEqual(chains(from));
+    expect(offer(run(from, { type: 'cabling/clearScreens', mode: 'data', ids: ['CENTER'] })))
+      .toBe('Cleared the data routing of "CENTER"');
+  });
+
+  it('says what "Fix" and "Route the rest" made', () => {
+    // Two units, so that there are free ports to move to
+    const two = () => open(projectData(SCREENS, routed(SCREENS, { ...MX40, units: 2 })));
+    const drawn = run(two(), {
+      type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: 0, path: columns(6, [1, 2, 3, 4, 5, 6, 7, 8]),
+    });
+    const fixed = run(drawn, { type: 'cabling/fix', mode: 'data', id: 'CENTER', indices: [0] });
+    // Unit letters, as two units need them
+    expect(offer(fixed)).toMatch(/^A-P1 split: \d+ panels moved to A-P\d+ and A-P\d+$/);
+    expect(chains(undo(fixed))).toEqual(chains(drawn));
+    const cut = run(two(), { type: 'cabling/deleteChain', mode: 'data', id: 'CENTER', index: 0 });
+    const rest = run(cut, { type: 'cabling/routeRest', mode: 'data', id: 'CENTER' });
+    expect(offer(rest)).toMatch(/^Routed \d+ panels on (a new port|new ports)$/);
+  });
+});
+
 describe('going back to where a change was made', () => {
   it('returns to Data or Power only when the change was made in Cabling', () => {
     showPlace({ ...getPlace(), mode: 'cabling', cablingMode: 'power' });

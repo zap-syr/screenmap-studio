@@ -152,30 +152,24 @@ export interface Jumper {
   from: PanelKey;
   to: PanelKey;
   lengthMm: number;     // Between the panel centers, so the cable must be longer
-  crossesGap: boolean;  // The straight way goes over a removed panel
+  passes: boolean;      // The straight way goes over a panel, removed or not, without feeding it
 }
 
-function crossesRemoved(from: Cell, to: Cell, grid: ScreenGrid, mask: Uint8Array): boolean {
+/** Whether the segment between two panel centers goes through the inside of another cell of the grid. */
+function passesCells(from: Cell, to: Cell): boolean {
   const dr = to.row - from.row;
   const dc = to.col - from.col;
   const reach = (Math.abs(dr) + Math.abs(dc)) / 2;
-  const lastRow = Math.min(grid.rows, Math.max(from.row, to.row));
-  const lastCol = Math.min(grid.cols, Math.max(from.col, to.col));
-  for (let row = Math.max(1, Math.min(from.row, to.row)); row <= lastRow; row++) {
-    for (let col = Math.max(1, Math.min(from.col, to.col)); col <= lastCol; col++) {
-      if (mask[(row - 1) * grid.cols + col - 1] === 1) continue;
-      // The segment between the two centers passes through the inside of this cell
-      if (Math.abs(dr * (col - from.col) - dc * (row - from.row)) < reach) return true;
+  for (let row = Math.min(from.row, to.row); row <= Math.max(from.row, to.row); row++) {
+    for (let col = Math.min(from.col, to.col); col <= Math.max(from.col, to.col); col++) {
+      const end = (row === from.row && col === from.col) || (row === to.row && col === to.col);
+      if (!end && Math.abs(dr * (col - from.col) - dc * (row - from.row)) < reach) return true;
     }
   }
   return false;
 }
 
-export function findJumpers(
-  panels: readonly PanelKey[],
-  grid: ScreenGrid & PanelPitch,
-  mask: Uint8Array = getPresentMask(grid),
-): Jumper[] {
+export function findJumpers(panels: readonly PanelKey[], grid: PanelPitch): Jumper[] {
   const jumpers: Jumper[] = [];
   let a = toCell(panels[0] ?? '');
   for (let i = 1; i < panels.length; i++) {
@@ -185,7 +179,7 @@ export function findJumpers(
         from: panels[i - 1]!,
         to: panels[i]!,
         lengthMm: Math.hypot((b.col - a.col) * grid.physicalWidthMm, (b.row - a.row) * grid.physicalHeightMm),
-        crossesGap: crossesRemoved(a, b, grid, mask),
+        passes: passesCells(a, b),
       });
     }
     a = b;

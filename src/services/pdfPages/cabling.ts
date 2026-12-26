@@ -274,13 +274,13 @@ function powerStats({ state, unitSystem }: CablingPagePlan): [string, string][] 
   ];
 }
 
-/** The jumpers that cross removed panels, by length. */
+/** The jumpers that pass panels without feeding them, by length. */
 function gapSentence(plan: CablingPagePlan, section: PrintSection): string {
   const { screen } = plan.state;
   const lengths = new Map<string, number>();
   for (const i of section.chains) {
     for (const jumper of findJumpers(plan.state.chains[i]!.panels, screen)) {
-      if (!jumper.crossesGap) continue;
+      if (!jumper.passes) continue;
       const length = formatJumperLength(jumper.lengthMm, plan.unitSystem);
       lengths.set(length, (lengths.get(length) ?? 0) + 1);
     }
@@ -289,8 +289,8 @@ function gapSentence(plan: CablingPagePlan, section: PrintSection): string {
   if (total === 0) return '';
   // The count first: `4' 11" x 3` would read as a size
   const listed = [...lengths].map(([length, n]) => (n === 1 ? length : `${n} x ${length}`)).join(', ');
-  const cross = total === 1 ? '1 jumper crosses' : `${total} jumpers cross`;
-  return ` ${cross} removed panels (${listed} between panel centers), so those cables must be longer.`;
+  const pass = total === 1 ? '1 jumper passes' : `${total} jumpers pass`;
+  return ` ${pass} panels without feeding them (${listed} between panel centers), so those cables must be longer.`;
 }
 
 /** What the marks of these drawings mean and from where they are seen. */

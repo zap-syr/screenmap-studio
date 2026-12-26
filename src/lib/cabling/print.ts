@@ -425,7 +425,7 @@ export function getDrawingMarks(scene: StageScene, layout: StageLayout) {
   return {
     chains: chains.length > 0,
     backup: chains.some((chain) => chain.endLabel !== null && inPart(chain.panels[chain.panels.length - 1]!)),
-    gaps: chains.some((chain) => findJumpers(chain.panels, scene.screen).some((j) => j.crossesGap && inPart(j.to))),
+    gaps: chains.some((chain) => findJumpers(chain.panels, scene.screen).some((j) => j.passes && inPart(j.to))),
     unconnected: scene.unconnected.some(inPart),
     elsewhere: (scene.elsewhere ?? []).some((other) => other.panels.some(inPart)),
     loose: chains.some((chain) => chain.loose),

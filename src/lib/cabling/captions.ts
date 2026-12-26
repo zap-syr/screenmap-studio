@@ -11,7 +11,7 @@ export interface CaptionState {
   backup: boolean;
   chains: boolean;
   hiddenLabels: boolean;
-  /** A jumper crosses removed panels. */
+  /** A jumper passes panels without feeding them. */
   gaps: boolean;
   hiddenLengths: boolean;
   edgeNumbers: boolean;

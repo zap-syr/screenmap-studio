@@ -88,7 +88,7 @@ interface Label {
 
 interface Gap {
   chain: number;
-  /** The step of the chain that crosses removed panels. */
+  /** The step of the chain that passes panels by. */
   step: number;
   text: string;
 }
@@ -516,16 +516,14 @@ export function drawStage(
     for (const { rect } of set) ends.push({ owner: -1, rect });
 
     const lengths: Gap[] = [];
-    if (scene.screen.removedPanels.length > 0) {
-      for (const i of priority) {
-        const chain = scene.chains[i]!;
-        const shape = shapes[i];
-        if (!shape) continue;
-        for (const jumper of findJumpers(chain.panels, scene.screen, mask)) {
-          if (!jumper.crossesGap || !inWindow(jumper.to)) continue;
-          const step = chain.panels.indexOf(jumper.to) - 1;
-          lengths.push({ chain: i, step, text: formatJumperLength(jumper.lengthMm, scene.unitSystem) });
-        }
+    for (const i of priority) {
+      const chain = scene.chains[i]!;
+      const shape = shapes[i];
+      if (!shape) continue;
+      for (const jumper of findJumpers(chain.panels, scene.screen)) {
+        if (!jumper.passes || !inWindow(jumper.to)) continue;
+        const step = chain.panels.indexOf(jumper.to) - 1;
+        lengths.push({ chain: i, step, text: formatJumperLength(jumper.lengthMm, scene.unitSystem) });
       }
     }
     ctx.font = `600 11px ${FONT}`;
@@ -613,7 +611,7 @@ export function drawStage(
     ctx.restore();
   }
 
-  /** The line of a chain, from the label at its start to the one at its end; `dashed` steps cross removed panels. */
+  /** The line of a chain, from the label at its start to the one at its end; `dashed` steps pass panels by. */
   function drawLine(shape: ChainShape, i: number, color: string, dashed: readonly number[]) {
     const points = shape.panels.map(toScreen);
     // A lead goes out to a label beside the screen
@@ -646,7 +644,8 @@ export function drawStage(
     ctx.lineWidth = lineWidth;
     ctx.stroke();
 
-    // Dotted on paper, where dashes already mean an even chain
+    // Dotted on paper, where dashes already mean an even chain. Thinner: it feeds none of what it passes
+    ctx.lineWidth = Math.max(1, lineWidth * 0.6);
     ctx.setLineDash(scene.paper ? [1, 8] : [7, 7]);
     for (const step of dashed) {
       ctx.beginPath();
