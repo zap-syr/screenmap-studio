@@ -238,6 +238,30 @@ describe('panel preset store', () => {
     expect(store.importText(text)).toMatchObject({ added: 0 });
   });
 
+  it('keeps the size of a panel through edits, copies and files, and takes presets without one', () => {
+    const storage = memory();
+    const store = createPanelPresetStore(() => storage, ids());
+    const size = { widthMm: 500, heightMm: 500, resX: 192 };
+    const id = store.add('A', power);
+    store.update(id, 'A', power, { ...size, resY: undefined });
+    store.update(id, 'B', power);
+    expect(store.list()[0]!.size).toStrictEqual(size);
+    store.duplicate(id);
+    expect(store.list()[1]!.size).toStrictEqual(size);
+    expect(createPanelPresetStore(() => storage, ids()).list()[0]!.size).toStrictEqual(size);
+    store.update(id, 'B', power, {});
+    expect(store.list()[0]).not.toHaveProperty('size');
+
+    // A file of an earlier version has no size at all
+    const old = serializePresets([{ id: 'x', name: 'Old', power }]);
+    expect(parsePresets(old, ids())).toStrictEqual({
+      ok: true, over: 0, warnings: [], presets: [{ id: 'x', name: 'Old', power }],
+    });
+    const bad = old.replace('"name": "Old",', '"name": "Old", "resX": 1.5, "widthMm": -1,');
+    const read = parsePresets(bad, ids());
+    expect(read).toMatchObject({ ok: true, warnings: ['Preset "Old": invalid widthMm, resX reset to default.'] });
+  });
+
   it('never rounds the panels per circuit of the maker', () => {
     const store = createPanelPresetStore(() => memory(), ids());
     const text = serializePresets([{ id: 'a', name: 'A', power: { ...power, makerChain230: 7.5, makerChain120: 0.6 } }]);
