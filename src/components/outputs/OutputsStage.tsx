@@ -1084,9 +1084,10 @@ export default function OutputsStage() {
           })}
 
           {barTarget && (
-            // Keyed by the selection: nothing held for one carries over to another
+            // Keyed by the selection: nothing held for one carries over to another. The region handles beside it
+            // are keyed by the same slice, so each key names its element
             <ObjectBar
-              key={selectedSliceIds.join(' ')}
+              key={`bar ${selectedSliceIds.join(' ')}`}
               label={selectedItems.length === 1 ? 'Selected slice' : 'Selected slices'}
               target={barTarget}
               view={size}
@@ -1115,7 +1116,7 @@ export default function OutputsStage() {
           )}
           {single && !splitting && !drag && !pressed && (
             <RegionHandles
-              key={single.current.slice.id}
+              key={`region ${single.current.slice.id}`}
               placed={single.current}
               rect={single.rect}
               onDragStart={startRegionDrag(single.original)}
