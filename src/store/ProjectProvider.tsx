@@ -453,7 +453,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   );
 
   const cablingValue = useMemo<CablingContextValue>(
-    () => ({ cabling: state.cabling, dispatch }),
+    () => ({
+      cabling: state.cabling,
+      dispatch,
+      applyPanel: (id, preset, panel) => dispatch({ type: 'screens/usePanel', id, preset, panel }),
+    }),
     [state.cabling, dispatch],
   );
 

@@ -9,7 +9,7 @@ import { reportSave } from '../lib/saveFailures';
 import {
   BUILT_IN_PANEL_PRESETS, MAX_PRESETS, parsePresets, serializePresets, uniquePresetName,
 } from '../lib/cabling/panelPresets';
-import type { PanelPowerPreset } from '../types/cabling';
+import type { PanelPowerPreset, PanelSize } from '../types/cabling';
 
 export const PANEL_PRESETS_KEY = 'screenmap.panelPresets';
 
@@ -78,9 +78,13 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
       set([...list(), { id, name: uniquePresetName(name, names()), power: { ...power } }]);
       return id;
     },
-    update(id: string, name: string, power: PanelPowerPreset['power']): void {
-      if (!list().some((p) => p.id === id)) return;
-      const next = { id, name: uniquePresetName(name, names(id)), power: { ...power } };
+    /** Without `size` the preset keeps the one it has. */
+    update(id: string, name: string, power: PanelPowerPreset['power'], size?: PanelSize): void {
+      const before = list().find((p) => p.id === id);
+      if (!before) return;
+      const next: PanelPowerPreset = { id, name: uniquePresetName(name, names(id)), power: { ...power } };
+      const kept = Object.entries(size ?? before.size ?? {}).filter(([, value]) => value !== undefined);
+      if (kept.length > 0) next.size = Object.fromEntries(kept);
       set(list().map((p) => (p.id === id ? next : p)));
     },
     /** The copy stands after its source; null when there is no such preset. */
@@ -88,7 +92,7 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
       const index = list().findIndex((p) => p.id === id);
       const source = list()[index];
       if (!source) return null;
-      const copy = { id: newId(), name: uniquePresetName(source.name, names()), power: { ...source.power } };
+      const copy = { ...source, id: newId(), name: uniquePresetName(source.name, names()), power: { ...source.power } };
       set(list().toSpliced(index + 1, 0, copy));
       return copy.id;
     },
@@ -113,10 +117,12 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
       let added = 0;
       let full = read.over;
       let first: string | undefined;
-      for (const { name, power } of read.presets) {
+      for (const { name, power, size } of read.presets) {
         // Imported before, it may have got a copy number. Against the list as it was: two alike in one file stay two
         const known = before.some(
-          (p) => isNameOrCopy(p.name, name) && JSON.stringify(p.power) === JSON.stringify(power),
+          (p) =>
+            isNameOrCopy(p.name, name) &&
+            JSON.stringify([p.power, p.size ?? null]) === JSON.stringify([power, size ?? null]),
         );
         if (known) continue;
         if (next.length >= MAX_PRESETS) {
@@ -124,7 +130,7 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
           continue;
         }
         const id = newId();
-        next.push({ id, name: uniquePresetName(name, taken(next)), power });
+        next.push({ id, name: uniquePresetName(name, taken(next)), power, ...(size && { size }) });
         first ??= id;
         added++;
       }

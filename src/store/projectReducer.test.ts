@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createCablingSetup } from '../lib/cabling/defaults';
+import { createCablingSetup, createPanelPower } from '../lib/cabling/defaults';
 import { createDefaultCover } from '../lib/customPages';
 import { createDefaultPattern } from '../lib/defaults';
 import { EMPTY_HISTORY } from '../lib/history';
 import type { CanvasProject } from '../types/canvas';
+import type { PanelPowerPreset } from '../types/cabling';
 import { projectReducer, type ProjectState } from './projectReducer';
 
 function setup(): { state: ProjectState; aId: string; bId: string } {
@@ -599,5 +600,32 @@ describe('projectReducer: undo of a deletion', () => {
       },
     });
     expect(replaced.lastDeletion).toBeNull();
+  });
+});
+
+describe('a panel chosen for a screen', () => {
+  const preset: PanelPowerPreset = {
+    id: 'p',
+    name: 'Stock P2.6',
+    power: { ...createPanelPower(), maxW: 180 },
+  };
+  const size = { panelResX: 192, panelResY: 192, physicalWidthMm: 500, physicalHeightMm: 500 };
+  const undo = (s: ProjectState) => projectReducer(s, { type: 'history/undo' });
+
+  it('takes the power figures and, when asked, the size in one step', () => {
+    const { state, aId } = setup();
+    const used = projectReducer(state, { type: 'screens/usePanel', id: aId, preset, panel: size });
+    expect(used.cabling.screens[aId]!.panelPower).toMatchObject({ preset: 'Stock P2.6', maxW: 180 });
+    expect(used.patterns[0]).toMatchObject(size);
+    expect(undo(used).patterns).toEqual(state.patterns);
+    expect(undo(used).cabling).toEqual(state.cabling);
+  });
+
+  it('leaves the screen as it is without the size', () => {
+    const { state, aId } = setup();
+    const used = projectReducer(state, { type: 'screens/usePanel', id: aId, preset });
+    expect(used.patterns).toBe(state.patterns);
+    expect(used.cabling.screens[aId]!.panelPower.maxW).toBe(180);
+    expect(projectReducer(used, { type: 'screens/usePanel', id: aId, preset })).toBe(used);
   });
 });

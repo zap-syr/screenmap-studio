@@ -1,6 +1,6 @@
 import { getItemRects, getNextItemPosition } from '../lib/canvasCalc';
 import { nextCopyName } from '../lib/copyName';
-import type { CablingSetup, ScreenCabling } from '../types/cabling';
+import type { CablingSetup, PanelPowerPreset, ScreenCabling } from '../types/cabling';
 import {
   appendCabling,
   cablingReducer,
@@ -152,6 +152,12 @@ export type HistoryAction =
 /** Removes screens of the screens list; `listSelection` is the selection there, for the undo. */
 export type ScreenRemoveAction = { type: 'screens/remove'; ids: readonly string[]; listSelection?: ListSelection };
 
+/** Size and resolution of one panel as a screen holds them. */
+export type ScreenPanel = Partial<Pick<PatternConfig, 'panelResX' | 'panelResY' | 'physicalWidthMm' | 'physicalHeightMm'>>;
+
+/** A panel chosen for a screen: its power figures and, with `panel`, its size too, in one step. */
+export type ScreenPanelAction = { type: 'screens/usePanel'; id: string; preset: PanelPowerPreset; panel?: ScreenPanel };
+
 export type CanvasAction =
   /** With `autoName` the reducer names it "Canvas N" (first free N). */
   | { type: 'canvas/add'; canvas: CanvasProject; autoName?: boolean }
@@ -237,6 +243,7 @@ export type SurfaceRemoveAction = { type: 'surfaces/remove'; ids: readonly strin
 export type ProjectAction = (
   | Exclude<PatternsAction, { type: 'remove' }>
   | ScreenRemoveAction
+  | ScreenPanelAction
   | CanvasAction
   | ScreenListAction
   | ProjectIoAction
@@ -389,7 +396,10 @@ function syncScreens(
 
   let from = base.cabling;
   let added: Record<string, ScreenCabling> = {};
-  if (action.type === 'project/append') {
+  if (action.type === 'screens/usePanel') {
+    // The power figures of the panel are part of the same step
+    from = next.cabling;
+  } else if (action.type === 'project/append') {
     ({ setup: from, added } = appendCabling(from, action.cabling, isAsCreated(state)));
   } else if (action.type === 'duplicate') {
     const source = from.screens[action.sourceId];
@@ -414,6 +424,19 @@ function applyCabling(state: ProjectState, action: CablingAction): ProjectState 
 function applyAction(state: ProjectState, action: Exclude<ProjectAction, HistoryAction>): ProjectState {
   if (isCablingAction(action)) return applyCabling(state, action);
   switch (action.type) {
+    case 'screens/usePanel': {
+      const next = applyCabling(state, { type: 'cabling/panelPreset', id: action.id, preset: action.preset });
+      if (!action.panel) return next;
+      const screen = next.patterns.find((p) => p.id === action.id);
+      const patch = Object.entries(action.panel) as [keyof ScreenPanel, number][];
+      if (!screen || patch.every(([key, value]) => screen[key] === value)) return next;
+      const { patterns } = patternsReducer(
+        { patterns: next.patterns, activeId: next.activeId },
+        { type: 'update', id: action.id, patch: action.panel },
+      );
+      return { ...next, patterns };
+    }
+
     case 'screens/remove': {
       const next = patternsReducer(
         { patterns: state.patterns, activeId: state.activeId },

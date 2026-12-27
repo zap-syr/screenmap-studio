@@ -122,7 +122,7 @@ export function formatGroupedCircuitOverload(
 ): string {
   const over =
     reason === 'maker' && maxPanels !== null
-      ? `${formatCount(panels, 'panel')} each, at most ${maxPanels} by the maker's figure.`
+      ? `${formatCount(panels, 'panel')} each, at most ${maxPanels} by the manufacturer's figure.`
       : 'above the limit.';
   return `${over} ${moveEach(excess, 'circuit')}`;
 }
@@ -237,8 +237,8 @@ export function formatPanelSummary({ preset, maxW }: PanelPower): string {
 /** "Up to 13 panels, limited by breaker 16 A, 80%" */
 export function formatLimit(limit: CircuitLimit, supply: SupplySetup): string {
   const upTo = `Up to ${formatCount(limit.panels, 'panel')}`;
-  if (limit.by === 'maker') return `${upTo}, limited by the maker's figure`;
-  if (limit.by === 'maker-chosen') return `${upTo}, the maker's figure`;
+  if (limit.by === 'maker') return `${upTo}, limited by the manufacturer's figure`;
+  if (limit.by === 'maker-chosen') return `${upTo}, the manufacturer's figure`;
   return `${upTo}, limited by ${limit.by} ${formatDecimal(limit.ratingA)} A, ${formatDecimal(supply.loadPercent)}%`;
 }
 
@@ -247,7 +247,7 @@ export function formatCalculatedNote(maxW: number, limit: CircuitLimit): string 
   return `${formatDecimal(maxW)} W max. The ${limit.part} alone would allow ${limit.calculated}.`;
 }
 
-export const formatUseMaker = (figure: number) => `Use the maker's figure, ${figure}`;
+export const formatUseMaker = (figure: number) => `Use the manufacturer's figure, ${figure}`;
 
 export function formatMakerChosen(
   w: { wattsPerPanel: number; amps: number; part: SupplyPart; ratingA: number; aboveRating: boolean; calculated: number },
@@ -288,7 +288,7 @@ export function formatCircuitOverload(
   const { reason, excess, panels, maxPanels } = finding;
   const over =
     reason === 'maker' && maxPanels !== null
-      ? `${circuit} has ${formatCount(panels, 'panel')} of at most ${maxPanels}, the maker's figure.`
+      ? `${circuit} has ${formatCount(panels, 'panel')} of at most ${maxPanels}, the manufacturer's figure.`
       : `${circuit} is above the limit.`;
   return `${over} Move ${formatCount(excess, 'panel')} to another circuit.`;
 }
@@ -635,7 +635,7 @@ export function formatPanelAssumptions(panel: PanelPower, units: Units): string 
 
 /** "13 panels per circuit, set by the breaker." */
 export function formatLimitAssumption(limit: CircuitLimit): string {
-  const by = limit.by === 'maker' || limit.by === 'maker-chosen' ? "maker's figure" : limit.by;
+  const by = limit.by === 'maker' || limit.by === 'maker-chosen' ? "manufacturer's figure" : limit.by;
   return `${formatCount(limit.panels, 'panel')} per circuit, set by the ${by}.`;
 }
 

@@ -4,10 +4,11 @@ import { connectorChoices } from '../../lib/cabling/panelPresets';
 import { isSingleLineInput, leaveField } from '../../lib/domFocus';
 import { weightCodec } from '../../lib/fieldCodecs';
 import { MAX_NAME_LENGTH } from '../../lib/fileFields';
+import { MAX_PANEL_MM, MAX_PANEL_RES } from '../../lib/projectFile';
 import { formatDecimal } from '../../lib/projectionLayout';
 import { useUnits } from '../../store/appSettingsStore';
 import { panelPresetStore, usePresetsUnsaved } from '../../store/panelPresetStore';
-import type { PanelPowerPreset } from '../../types/cabling';
+import type { PanelPowerPreset, PanelSize } from '../../types/cabling';
 import { PANEL_NUMBERS } from '../cabling/choices';
 import NumberField from '../NumberField';
 import TextField from '../TextField';
@@ -72,6 +73,20 @@ export default function PresetEditor({ preset, isNew, onBack }: PresetEditorProp
     panelPresetStore.update(id, typed.current.trim() || preset.name, power);
     type(null);
   };
+  const size = preset.size ?? {};
+  const sizeNumber = (key: keyof PanelSize, label: string, max: number) => {
+    const set = (value: number | undefined) => panelPresetStore.update(id, preset.name, power, { ...size, [key]: value });
+    const millimeters = key === 'widthMm' || key === 'heightMm';
+    return {
+      label,
+      max,
+      min: millimeters ? 1 : undefined,
+      integer: !millimeters,
+      value: size[key] ?? 0,
+      onChange: set,
+      optional: { empty: size[key] === undefined, onClear: () => set(undefined), placeholder: '' },
+    };
+  };
   const onNameKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter') commitName();
     else if (e.key === 'Escape') type(null);
@@ -126,19 +141,34 @@ export default function PresetEditor({ preset, isNew, onBack }: PresetEditorProp
         </div>
       </div>
 
-      <div className="w-36.5">
-        <NumberField
-          {...PANEL_NUMBERS.powerFactor}
-          value={power.powerFactor}
-          onChange={(powerFactor) => change({ powerFactor })}
-        />
+      <div className="grid grid-cols-2 gap-x-7.5">
+        <div className="w-36.5">
+          <NumberField
+            {...PANEL_NUMBERS.powerFactor}
+            value={power.powerFactor}
+            onChange={(powerFactor) => change({ powerFactor })}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField {...sizeNumber('widthMm', 'Panel width', MAX_PANEL_MM)} suffix="mm" />
+          <NumberField {...sizeNumber('heightMm', 'Panel height', MAX_PANEL_MM)} suffix="mm" />
+        </div>
       </div>
 
-      <div className="flex w-75 flex-col gap-1.5">
-        <h4 className="text-body font-semibold text-fg">{"Maker's panels per circuit (optional)"}</h4>
-        <div className="grid grid-cols-2 gap-2">
-          <NumberField {...number('makerChain230')} suffix="panels" />
-          <NumberField {...number('makerChain120')} suffix="panels" />
+      <div className="grid grid-cols-2 gap-x-7.5">
+        <div className="flex flex-col gap-1.5">
+          <h4 className="text-body font-semibold text-fg">{"Manufacturer's panels per circuit (optional)"}</h4>
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField {...number('makerChain230')} suffix="panels" />
+            <NumberField {...number('makerChain120')} suffix="panels" />
+          </div>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <h4 className="text-body font-semibold text-fg">Panel resolution (optional)</h4>
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField {...sizeNumber('resX', 'Width', MAX_PANEL_RES)} suffix="px" />
+            <NumberField {...sizeNumber('resY', 'Height', MAX_PANEL_RES)} suffix="px" />
+          </div>
         </div>
       </div>
 
