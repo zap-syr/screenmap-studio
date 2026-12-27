@@ -8,6 +8,20 @@ export const CHAIN_COLORS = [
 
 export const getChainColor = (index: number) => CHAIN_COLORS[index % CHAIN_COLORS.length]!;
 
+/**
+ * Two tones that alternate over the units (A, C, E and B, D, F), so that neighbors differ, also in gray: the fill of
+ * the panels a unit feeds, and the accent of its bracket and of its edge in the Ports list.
+ */
+const UNIT_TONES = {
+  screen: [{ tint: '#212a3a', accent: '#8fabd0' }, { tint: '#36313f', accent: '#b9aacb' }],
+  paper: [{ tint: '#e9eff9', accent: '#3f5f8f' }, { tint: '#d9d5e7', accent: '#6a548c' }],
+} as const;
+
+/** Panel numbers on a tone are printed darker. */
+export const PAPER_NUMBER_ON_TONE = '#374151';
+
+export const getUnitTone = (unit: number, paper = false) => UNIT_TONES[paper ? 'paper' : 'screen'][(unit - 1) % 2]!;
+
 export interface CablingColors {
   background: string;
   panel: string;

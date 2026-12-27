@@ -4,11 +4,15 @@
  * returns the same state, so it makes no step of the history.
  */
 import { editData, editPower, moveScreenToUnit, type DataSetup, type PowerSetup } from '../lib/cabling/changes';
-import { setControllerModel } from '../lib/cabling/controllers';
+import { getPortProblem, setControllerModel } from '../lib/cabling/controllers';
 import { acceptPorts, getUnitsNeeded, resolveDataCabling } from '../lib/cabling/data';
 import { createDataRouting, createPowerRouting, createScreenCabling } from '../lib/cabling/defaults';
-import { deleteChain, drawChain, moveChainToPort, moveChainToUnit, reconcileRouting, type ProjectPorts } from '../lib/cabling/edit';
+import {
+  deleteChain, drawChain, moveChainToPort, moveChainToUnit, reconcileRouting, reverseChain, type ProjectPorts,
+} from '../lib/cabling/edit';
+import { fixDataChains, fixPowerChains, routeRestData, routeRestPower } from '../lib/cabling/fix';
 import { getPresentMask, isPresent } from '../lib/cabling/grid';
+import { getCircuitLimit } from '../lib/cabling/power';
 import type { AddedCabling } from '../lib/cabling/addedNotice';
 import { holdsNoCabling, holdsNoPlans, sameShared } from '../lib/cabling/newProject';
 import { MAX_PORTS, MAX_UNITS } from '../lib/cabling/validate';
@@ -42,8 +46,24 @@ export type CablingAction =
   | { type: 'cabling/autoRoute'; mode: CablingMode; id: string }
   /** Back to "not routed". */
   | { type: 'cabling/clear'; mode: CablingMode; id: string }
-  /** `index` null draws a new chain. */
-  | { type: 'cabling/drawChain'; mode: CablingMode; id: string; index: number | null; path: readonly PanelKey[] }
+  /** The same for several screens, as one step. */
+  | { type: 'cabling/clearScreens'; mode: CablingMode; ids: readonly string[] }
+  | { type: 'cabling/autoRouteScreens'; mode: CablingMode; ids: readonly string[] }
+  /** Keeps the chains as they are and stops computing them: a plan by hand. */
+  | { type: 'cabling/manual'; mode: CablingMode; id: string }
+  /**
+   * `index` null draws a new chain. It takes `port`, or `circuit` and `phase`, where they are free; else and
+   * without them it is given one as any chain.
+   */
+  | {
+      type: 'cabling/drawChain'; mode: CablingMode; id: string; index: number | null; path: readonly PanelKey[];
+      port?: PortRef | null; circuit?: number | null; phase?: 0 | 1 | 2 | null;
+    }
+  | { type: 'cabling/reverse'; mode: CablingMode; id: string; index: number }
+  /** Cuts the chains above their limit; refused unless all of them can be. */
+  | { type: 'cabling/fix'; mode: CablingMode; id: string; indices: readonly number[] }
+  /** New chains over the free panels, by the routing settings. */
+  | { type: 'cabling/routeRest'; mode: CablingMode; id: string }
   | { type: 'cabling/deleteChain'; mode: CablingMode; id: string; index: number }
   | { type: 'cabling/movePort'; id: string; index: number; port: PortRef }
   | { type: 'cabling/moveToUnit'; id: string; index: number; unit: number }
@@ -210,6 +230,12 @@ export function cablingReducer<S extends CablingState>(state: S, action: Cabling
     );
   }
 
+  // Several screens at once, as one step of the history
+  if (action.type === 'cabling/clearScreens' || action.type === 'cabling/autoRouteScreens') {
+    const type = action.type === 'cabling/clearScreens' ? 'cabling/clear' : 'cabling/autoRoute';
+    return action.ids.reduce((next, id) => cablingReducer(next, { type, mode: action.mode, id }), state);
+  }
+
   const { id } = action;
   const screen = patterns.find((p) => p.id === id);
   if (!screen) return state;
@@ -264,12 +290,78 @@ export function cablingReducer<S extends CablingState>(state: S, action: Cabling
         ? merge(state, editData(patterns, cabling, { change: (setup) => withScreen(setup, id, { data: null }) }))
         : setPowerScreen(state, id, { power: null });
 
+    case 'cabling/manual': {
+      // Without a result there is no chain to keep, the plan by hand then starts empty
+      if (action.mode === 'data') {
+        if (!own.data || own.data.edited) return state;
+        const kept = editDataChains(state, id, (chains) => chains);
+        if (kept !== state) return kept;
+        const data = { ...own.data, edited: true, chains: [] };
+        return merge(state, editData(patterns, cabling, { change: (setup) => withScreen(setup, id, { data }) }));
+      }
+      if (!own.power || own.power.edited) return state;
+      const kept = editPowerChains(state, id, (chains) => chains);
+      return kept !== state ? kept : setPowerScreen(state, id, { power: { ...own.power, edited: true, chains: [] } });
+    }
+
     case 'cabling/drawChain': {
-      const { index, path } = action;
+      const { index, path, port = null, circuit = null, phase = null } = action;
       if (!isDrawable(path, screen)) return state;
-      return action.mode === 'data'
-        ? editDataChains(state, id, (chains) => draw(chains, index, path, { port: null }))
-        : editPowerChains(state, id, (chains) => draw(chains, index, path, { circuit: null, phase: null }));
+      if (action.mode === 'data') {
+        return editDataChains(state, id, (chains, { slots, units, held }) => {
+          const taken = !!port && [...held, ...chains.map((c) => c.port)].some(
+            (other) => other?.unit === port.unit && other.port === port.port,
+          );
+          const free = port && !getPortProblem(port, slots, units, taken) ? { ...port } : null;
+          return draw(chains, index, path, { port: free });
+        });
+      }
+      return editPowerChains(state, id, (chains) => {
+        const open = circuit !== null && Number.isInteger(circuit) && circuit >= 1 &&
+          !chains.some((c) => c.circuit === circuit);
+        return draw(chains, index, path, {
+          circuit: open ? circuit : null,
+          phase: cabling.supply.phases === 3 ? phase : null,
+        });
+      });
+    }
+
+    case 'cabling/reverse': {
+      const change = <C extends DataChain | PowerChain>(chains: C[]) =>
+        (chains[action.index]?.panels.length ?? 0) > 1 ? reverseChain(chains, action.index) : null;
+      if (!own[action.mode]) return state;
+      return action.mode === 'data' ? editDataChains(state, id, change) : editPowerChains(state, id, change);
+    }
+
+    case 'cabling/fix': {
+      if (action.mode === 'data') {
+        const { capacity, units } = resolveDataCabling(patterns, cabling);
+        if (!own.data || !capacity) return state;
+        return editDataChains(state, id, (chains) =>
+          fixDataChains(chains, action.indices, screen, capacity, units).chains);
+      }
+      const limit = getCircuitLimit(own.panelPower, cabling.supply, own.useMakerFigure);
+      if (!own.power || !limit) return state;
+      return editPowerChains(state, id, (chains) => fixPowerChains(chains, action.indices, limit.panels).chains);
+    }
+
+    case 'cabling/routeRest': {
+      if (action.mode === 'data') {
+        const { capacity, units } = resolveDataCabling(patterns, cabling);
+        if (!capacity) return state;
+        const { settings, startUnit } = own.data ?? createDataRouting();
+        return editDataChains(state, id, (chains) => {
+          const rest = routeRestData(chains, screen, settings, capacity, units, startUnit);
+          return rest && rest.added > 0 ? rest.chains : null;
+        });
+      }
+      const limit = getCircuitLimit(own.panelPower, cabling.supply, own.useMakerFigure);
+      if (!limit) return state;
+      const { settings } = own.power ?? createPowerRouting();
+      return editPowerChains(state, id, (chains) => {
+        const rest = routeRestPower(chains, screen, settings, limit.panels);
+        return rest && rest.added > 0 ? rest.chains : null;
+      });
     }
 
     case 'cabling/deleteChain': {

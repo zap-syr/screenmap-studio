@@ -81,12 +81,13 @@ function borders(): PageItem[] {
   }));
 }
 
+/** A sheet that stands alone, a PNG, has no page cell (`page` null): the cell before it takes its width. */
 export function buildFrame(
   measure: Measure,
   meta: PdfProjectMetadata,
   logo: FrameLogo | null,
   title: SheetTitle,
-  page: number,
+  page: number | null,
   pageCount: number,
 ): PageItem[] {
   const y0 = STRIP_Y;
@@ -142,10 +143,12 @@ export function buildFrame(
   value(at, widths.title, title);
   sub(at, widths.title, formatPrintDate(meta.date));
 
-  at = cell(widths.drawn);
+  const drawn = page === null ? PAGE_W - INNER_INSET - x : widths.drawn;
+  at = cell(drawn);
   label(at, 'Drawn by');
-  value(at, widths.drawn, meta.drawnBy);
-  sub(at, widths.drawn, meta.version.trim() ? `Version ${meta.version.trim()}` : '');
+  value(at, drawn, meta.drawnBy);
+  sub(at, drawn, meta.version.trim() ? `Version ${meta.version.trim()}` : '');
+  if (page === null) return items;
 
   at = x;
   text(at + widths.page / 2, y0 + 10, 'Page', 6.5, { color: COLORS.muted, align: 'center' });

@@ -43,7 +43,10 @@ type DeletedObjects =
     }
   | { kind: 'canvasItems'; names: string[]; canvasId: string }
   /** A chain or circuit of the screen, or its whole data or power routing; `name` is that of the screen. */
-  | { kind: 'wiring'; what: 'chain' | 'circuit' | 'data' | 'power'; name: string }
+  /** `screens`: routing of this many screens was cleared, so none is named. */
+  | { kind: 'wiring'; what: 'chain' | 'circuit' | 'data' | 'power'; name: string; screens?: number }
+  /** Chains made for the user ("Fix", "Route the rest"): no deletion, taken back the same way. */
+  | { kind: 'wiringEdit'; text: string }
   | {
       kind: 'outputMap';
       map: OutputMap;
@@ -188,8 +191,11 @@ export function describeDeletion(deletion: Deletion): { before: string; name: st
     if (!('name' in deletion.picture)) return { before: 'Removed a cover picture', name: '', after: '' };
     return { before: 'Removed picture "', name: deletion.picture.name.trim() || 'Untitled', after: '"' };
   }
+  if (deletion.kind === 'wiringEdit') return { before: deletion.text, name: '', after: '' };
   if (deletion.kind === 'wiring') {
-    return { before: WIRING_TEXT[deletion.what], name: deletion.name || 'Untitled', after: '"' };
+    const { what, screens } = deletion;
+    if (screens) return { before: `Cleared the ${what} routing of ${screens} screens`, name: '', after: '' };
+    return { before: WIRING_TEXT[what], name: deletion.name || 'Untitled', after: '"' };
   }
   if (deletion.kind === 'outputMap') return { before: 'Deleted "', name: deletion.map.name || 'Untitled', after: '"' };
   if (deletion.kind === 'output') return { before: 'Deleted "', name: deletion.name || 'Untitled', after: '"' };

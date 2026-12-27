@@ -58,7 +58,12 @@ export function tableItems(
   caption?: string,
   /** By the index of the row among `rows`. */
   styles: ReadonlyArray<RowStyle | undefined> = [],
+  /** A tighter table than the usual one, for a sheet that has to hold a long list. */
+  rowH = ROW_H,
 ): PageItem[] {
+  const scale = rowH / ROW_H;
+  const headSize = Math.max(6.5, 8.5 * scale);
+  const bodySize = Math.max(7, 10 * scale);
   const total = widths.reduce((a, b) => a + b, 0);
   const all = [...(caption === undefined ? [] : [[caption]]), head, ...rows];
   const headCount = caption === undefined ? 1 : 2;
@@ -68,25 +73,25 @@ export function tableItems(
 
   all.forEach((row, i) => {
     const isHead = i < headCount;
-    const top = y + i * ROW_H;
-    if (isHead) fills.push({ kind: 'rect', box: { x, y: top, w: total, h: ROW_H }, fill: COLORS.head });
+    const top = y + i * rowH;
+    if (isHead) fills.push({ kind: 'rect', box: { x, y: top, w: total, h: rowH }, fill: COLORS.head });
     let left = x;
     row.forEach((value, c) => {
       const width = row.length === 1 ? total : (widths[c] ?? 0);
       const style = isHead ? undefined : styles[i - headCount];
       items.push(
-        ...textItem(measure, left + 5, top + 12.5, value, isHead ? 8.5 : 10, {
+        ...textItem(measure, left + 5, top + 12.5 * scale, value, isHead ? headSize : bodySize, {
           bold: isHead || style?.bold,
           color: style?.color,
           max: width - 10,
-          min: isHead ? 7.5 : 8.5,
+          min: isHead ? headSize - 1 : bodySize - 1.5,
         }),
-        thin(left, top, left, top + ROW_H),
+        thin(left, top, left, top + rowH),
       );
       left += width;
     });
-    items.push(thin(left, top, left, top + ROW_H), thin(x, top, x + total, top));
+    items.push(thin(left, top, left, top + rowH), thin(x, top, x + total, top));
   });
-  const end = y + all.length * ROW_H;
+  const end = y + all.length * rowH;
   return [...fills, ...items, thin(x, end, x + total, end)];
 }

@@ -1,6 +1,7 @@
 import { getItemRects, getNextItemPosition } from '../lib/canvasCalc';
 import { nextCopyName } from '../lib/copyName';
 import type { CablingSetup, PanelPowerPreset, ScreenCabling } from '../types/cabling';
+import { describeCablingEdit } from '../lib/cabling/fix';
 import {
   appendCabling,
   cablingReducer,
@@ -412,13 +413,31 @@ function syncScreens(
 const isCablingAction = (action: ProjectAction): action is CablingAction & ProjectAction =>
   action.type.startsWith('cabling/');
 
-/** A deleted chain or routing is offered back, as every other deletion is. */
+/**
+ * A deleted chain or routing is offered back, as every other deletion is, and so are the chains made by "Fix" and
+ * "Route the rest".
+ */
 function applyCabling(state: ProjectState, action: CablingAction): ProjectState {
   const next = cablingReducer(state, action);
-  if (next === state || (action.type !== 'cabling/deleteChain' && action.type !== 'cabling/clear')) return next;
+  if (next === state) return next;
+  if (action.type === 'cabling/fix' || action.type === 'cabling/routeRest') {
+    const text = describeCablingEdit(state.patterns, state.cabling, next.cabling, {
+      mode: action.mode,
+      id: action.id,
+      indices: action.type === 'cabling/fix' ? action.indices : undefined,
+    });
+    return recorded(state, next, (id) => ({ kind: 'wiringEdit', id, text }));
+  }
+  const name = (screenId: string) => state.patterns.find((p) => p.id === screenId)?.screenName ?? '';
+  if (action.type === 'cabling/clearScreens') {
+    const { mode } = action;
+    const cleared = action.ids.filter((id) => state.cabling.screens[id]?.[mode]);
+    const screens = cleared.length > 1 ? cleared.length : undefined;
+    return recorded(state, next, (id) => ({ kind: 'wiring', id, what: mode, name: name(cleared[0]!), screens }));
+  }
+  if (action.type !== 'cabling/deleteChain' && action.type !== 'cabling/clear') return next;
   const what = action.type === 'cabling/clear' ? action.mode : action.mode === 'data' ? 'chain' : 'circuit';
-  const name = state.patterns.find((p) => p.id === action.id)?.screenName ?? '';
-  return recorded(state, next, (id) => ({ kind: 'wiring', id, what, name }));
+  return recorded(state, next, (id) => ({ kind: 'wiring', id, what, name: name(action.id) }));
 }
 
 function applyAction(state: ProjectState, action: Exclude<ProjectAction, HistoryAction>): ProjectState {

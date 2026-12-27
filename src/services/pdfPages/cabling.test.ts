@@ -101,13 +101,13 @@ describe('data cabling pages', () => {
     expect(inside(sheets[0]!.items)).toBe(true);
   });
 
-  it('counts the jumpers over removed panels and says how long', () => {
+  it('counts the jumpers that pass panels and says how long', () => {
     const holes = sheetsOf(CENTER_HOLES, routed([CENTER_HOLES], MX40), 'data');
     // The count before the length, so that it cannot read as a size
-    expect(words(holes.sheets)).toMatch(/removed panels \(\d+ x [\d.]+ m/);
+    expect(words(holes.sheets)).toMatch(/without feeding them \(\d+ x [\d.]+ m/);
     const feet = sheetsOf(CENTER_HOLES, routed([CENTER_HOLES], MX40), 'data', undefined, 'imperial');
-    expect(words(feet.sheets)).toMatch(/removed panels \(\d+ x \d+'/);
-    expect(words(sheets)).not.toContain('removed panels (');
+    expect(words(feet.sheets)).toMatch(/without feeding them \(\d+ x \d+'/);
+    expect(words(sheets)).not.toContain('without feeding them (');
   });
 
   it('marks an overload and prints it anyway', () => {

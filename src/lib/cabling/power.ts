@@ -281,8 +281,8 @@ export function resolvePower(screen: PowerScreen, cabling: ScreenCabling, supply
     chains,
     totals: getPowerTotals(present, panel, supply),
     phases: null,
-    // Automatic chains hold every present panel
-    unconnected: routing && limit && (routing.edited || problem) ? getUnfedPanels(screen, stored) : [],
+    // Automatic chains hold every present panel. A plan by hand marks the free ones also without figures
+    unconnected: routing && (routing.edited || (limit && problem)) ? getUnfedPanels(screen, stored) : [],
   };
 }
 
