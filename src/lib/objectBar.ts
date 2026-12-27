@@ -39,24 +39,34 @@ export interface BarPlaceInput {
 
 const meets = (r: Rect, top: number, bottom: number) => r.y < bottom && r.y + r.height > top;
 
+/** The value of [min, max] nearest to `ideal` that lies in none of the open ranges `blocked`, or null. */
+export function nearestFree(
+  ideal: number,
+  min: number,
+  max: number,
+  blocked: readonly (readonly [number, number])[],
+): number | null {
+  if (min > max) return null;
+  const start = Math.min(max, Math.max(min, ideal));
+  let best: number | null = null;
+  for (const v of [start, ...blocked.flat()]) {
+    if (v < min || v > max || blocked.some(([from, to]) => v > from && v < to)) continue;
+    if (best === null || Math.abs(v - start) < Math.abs(best - start)) best = v;
+  }
+  return best;
+}
+
 /** The x nearest to the middle of the object where the band [y, y + height] is free, or null. */
 function freeX(input: BarPlaceInput, y: number): number | null {
   const { target, view, width } = input;
   const over = Math.min(MIN_OVER, target.width, width);
   const min = Math.max(EDGE, target.x + over - width);
   const max = Math.min(view.width - EDGE - width, target.x + target.width - over);
-  if (min > max) return null;
   // Open ranges of x in which the bar would lie on something
   const blocked = [...(input.own ?? []), ...(input.avoid ?? [])]
     .filter((r) => meets(r, y, y + OBJECT_BAR_HEIGHT))
     .map((r) => [r.x - CLEAR - width, r.x + r.width + CLEAR] as const);
-  const ideal = Math.min(max, Math.max(min, target.x + target.width / 2 - width / 2));
-  let best: number | null = null;
-  for (const x of [ideal, ...blocked.flat()]) {
-    if (x < min || x > max || blocked.some(([from, to]) => x > from && x < to)) continue;
-    if (best === null || Math.abs(x - ideal) < Math.abs(best - ideal)) best = x;
-  }
-  return best;
+  return nearestFree(target.x + target.width / 2 - width / 2, min, max, blocked);
 }
 
 /** The y above the object, lifted over its own caption or header. */

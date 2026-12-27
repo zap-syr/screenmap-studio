@@ -6,7 +6,7 @@ import { useWheelGestures } from '../../hooks/useWheelGestures';
 import { getCaptions } from '../../lib/cabling/captions';
 import { fitsPort } from '../../lib/cabling/data';
 import { createDataRouting } from '../../lib/cabling/defaults';
-import { hasPanelLabels } from '../../lib/cabling/draw';
+import { EDGE_NUMBER_ROOM, hasPanelLabels } from '../../lib/cabling/draw';
 import { isChainFull } from '../../lib/cabling/fix';
 import {
   SHORT_CAPTIONS, STAGE_ROOM, fitStage, getStageLayout, getUnitGroups, isShortStage,
@@ -35,7 +35,7 @@ import CablingStage from './CablingStage';
 import ChainBar from './ChainBar';
 import { getScreenView } from './getScreenView';
 import StageBar from './StageBar';
-import StageCaptions, { EmptyMessage, PlanningNotice } from './StageCaptions';
+import StageCaptions, { EmptyMessage, PlacedCard, PlanningNotice } from './StageCaptions';
 import { useCablingViewProps } from './useCablingViewProps';
 
 const MIN_ZOOM = 0.05;
@@ -229,7 +229,7 @@ export default function CablingViewport() {
       ? getEmptyStage(ui.mode, view.data.result, view.powerResult, chains.length, created ? next.label : null)
       : null;
   // The message of an empty stage: under the screen, and where there is no room for it, over the screen, above the
-  // captions. The card of wiring by hand stands in the middle of the stage
+  // captions. The card of wiring by hand takes a free side of the screen
   const short = isShortStage(size);
   const captionsHeight = short ? SHORT_CAPTIONS : captionsSize.height;
   const emptyTop = transform.y + layout.height * transform.scale + EMPTY_GAP;
@@ -390,9 +390,15 @@ export default function CablingViewport() {
         />
         {empty &&
           (empty.lines ? (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
-              <EmptyMessage {...empty} />
-            </div>
+            <PlacedCard
+              message={empty}
+              screen={screenBox}
+              numbers={hasPanelLabels(layout, transform.scale) ? { top: 0, left: 0 } : EDGE_NUMBER_ROOM}
+              view={size}
+              controls={controls}
+              bottom={bottomBand}
+              gap={EMPTY_GAP}
+            />
           ) : (
             // A spacer that gives way keeps the message inside the stage, whatever its height
             <div
