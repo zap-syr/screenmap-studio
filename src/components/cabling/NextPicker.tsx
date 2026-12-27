@@ -11,6 +11,7 @@ import type { NextChain } from '../../lib/cabling/view';
 import { formatCount } from '../../lib/names';
 import type { CablingSetup, PortRef } from '../../types/cabling';
 import FloatingLayer from '../ui/FloatingLayer';
+import { stepInGrids } from '../ui/listNav';
 import type { Side } from '../ui/placement';
 import { numberInputProps } from '../ui/numberInputProps';
 import SegmentedControl from '../ui/SegmentedControl';
@@ -28,7 +29,7 @@ interface NextPickerProps {
   view: ReturnType<typeof getScreenView>;
   cabling: CablingSetup;
   next: NextChain;
-  /** A narrow stage: the word "Next" gives its room away. */
+  /** A narrow stage: the word "Next" gives its room to the view caption and moves into a tooltip. */
   compact: boolean;
   onPick: (patch: NextPick) => void;
   /** A port or number that the screen already uses picks its chain. */
@@ -50,31 +51,37 @@ export default function NextPicker({ view, cabling, next, compact, onPick, onPic
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        aria-label={`Next ${what}: ${next.label ?? 'none free'}`}
-        onClick={() => setOpen((o) => !o)}
-        // Narrow enough to end before the view caption of a 1024 window
-        className="pointer-events-auto flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-popover bg-panel px-2.5 text-caption hover:bg-raised"
-      >
-        {!compact && <span className="text-fg-muted">Next</span>}
-        {/* Wide enough for "A-P10", so that the button keeps its width while the number counts on */}
-        <span
-          className="min-w-10 rounded-full px-2 text-center font-semibold tabular"
-          style={
-            next.label
-              ? { background: getChainColor(next.color), color: 'var(--bg-app)' }
-              : { color: 'var(--warning)' }
-          }
+      <Tooltip content={compact && !open ? `Next ${what}` : ''} side="bottom" passThrough>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          aria-label={`Next ${what}: ${next.label ?? 'none free'}`}
+          onClick={() => setOpen((o) => !o)}
+          // One width for every label; the compact one ends before the view caption of a 1024 window
+          className={`pointer-events-auto flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-popover bg-panel text-caption hover:bg-raised ${
+            compact ? 'w-28 px-2' : 'w-37 px-2.5'
+          }`}
         >
-          {next.label ?? 'None free'}
-        </span>
-        <ChevronDown size={14} aria-hidden className="text-fg-muted" />
-      </button>
+          {!compact && <span className="text-fg-muted">Next</span>}
+          {/* Room for "None free" and "AA-P20" */}
+          <span className="flex min-w-0 flex-1 justify-center">
+            <span
+              className="min-w-10 rounded-full px-2 text-center font-semibold whitespace-nowrap tabular"
+              style={
+                next.label
+                  ? { background: getChainColor(next.color), color: 'var(--bg-app)' }
+                  : { color: 'var(--warning)' }
+              }
+            >
+              {next.label ?? 'None free'}
+            </span>
+          </span>
+          <ChevronDown size={14} aria-hidden className="shrink-0 text-fg-muted" />
+        </button>
+      </Tooltip>
       {open && (
         <ChoiceLayer anchorRef={triggerRef} id={id} label={`Next ${what}`} onClose={setOpen}>
           {data ? (
@@ -170,15 +177,15 @@ function Heading({ title, note }: { title: string; note?: string }) {
   );
 }
 
-/** Arrows move the focus through the cells of a grid of `columns` per line; the focused one is the only tab stop. */
-function moveFocus(e: KeyboardEvent<HTMLDivElement>, columns: number) {
-  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key];
-  if (step === undefined) return;
-  e.preventDefault();
-  e.stopPropagation();
+/** Arrows move the focus through the cells of `grids` equal grids of `columns` per line, one under the other. */
+function moveFocus(e: KeyboardEvent<HTMLDivElement>, columns: number, grids = 1) {
   const cells = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[data-cell]')];
   const at = cells.indexOf(e.target as HTMLButtonElement);
-  cells[Math.min(cells.length - 1, Math.max(0, at + step))]?.focus();
+  const to = stepInGrids(e.key, at, { grids, count: cells.length / grids, columns });
+  if (to === null) return;
+  e.preventDefault();
+  e.stopPropagation();
+  cells[to]?.focus();
 }
 
 function LegendItem({ className, children }: { className: string; children: ReactNode }) {
@@ -235,7 +242,11 @@ export function PortGrid({ view, cabling, next, onPick, onPickChain }: PortGridP
   return (
     <>
       <Heading title={`Next port, ${view.screen.screenName}`} note={`${controller}, ${formatCount(units.length, 'unit')}`} />
-      <div ref={listRef} className="flex max-h-72 flex-col gap-1 overflow-y-auto p-1">
+      <div
+        ref={listRef}
+        className="flex max-h-72 flex-col gap-1 overflow-y-auto p-1"
+        onKeyDown={(e) => moveFocus(e, columns, units.length)}
+      >
         {units.map((unit) => (
           <div key={unit.unit} className="flex items-start gap-2">
             {units.length > 1 && (
@@ -246,7 +257,6 @@ export function PortGrid({ view, cabling, next, onPick, onPickChain }: PortGridP
               aria-label={units.length > 1 ? `Unit ${getUnitLetter(unit.unit)}` : 'Ports'}
               className="grid gap-1"
               style={{ gridTemplateColumns: `repeat(${columns}, 1.5rem)` }}
-              onKeyDown={(e) => moveFocus(e, columns)}
             >
               {ports.map((port) => {
                 const held = holders.get(`${unit.unit}:${port}`);

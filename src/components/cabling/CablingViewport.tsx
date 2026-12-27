@@ -28,6 +28,7 @@ import type { CablingMode, CablingSetup, PanelKey } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import SegmentedControl from '../ui/SegmentedControl';
 import { CABLING_SHORTCUTS } from '../viewport/shortcutRows';
+import { NARROW_STAGE } from '../viewport/stageWidth';
 import ViewportStatusBar from '../viewport/ViewportStatusBar';
 import ZoomToolbar from '../viewport/ZoomToolbar';
 import CablingStage from './CablingStage';
@@ -43,8 +44,6 @@ const MAX_ZOOM = 4;
 const EMPTY_GAP = 16;
 /** The title ends above this. */
 const BELOW_TITLE = 56;
-/** A stage narrower than this has no room for every word and fact. */
-const NARROW_STAGE = 800;
 /** A window under 1440 px: the planning notice then says itself short. */
 const SHORT_NOTICE_STAGE = 1100;
 
@@ -333,7 +332,7 @@ export default function CablingViewport() {
           view={view}
           cabling={cabling}
           next={next}
-          compact={narrow && (rear || view.data.result.units.length > 1)}
+          compact={narrow}
           manual={manual}
           onAuto={() => {
             dispatch({ type: 'cabling/autoRoute', mode: ui.mode, id: screen.id });
