@@ -367,6 +367,15 @@ describe('the stage commands', () => {
     expect(run(next, { type: 'cabling/clearScreens', mode: 'data', ids: ['MAIN'] })).toBe(next);
   });
 
+  it('routes several screens in one step, and no plan made by hand', () => {
+    const empty = state(PROJECT, { ...createCablingSetup(), controller: MX40 });
+    const next = run(empty, { type: 'cabling/autoRouteScreens', mode: 'data', ids: ['MAIN', 'CENTER'] });
+    expect(data(next, 'MAIN').edited).toBe(false);
+    expect(data(next, 'CENTER').edited).toBe(false);
+    const hand = handCenter(PROJECT);
+    expect(run(hand, { type: 'cabling/autoRouteScreens', mode: 'data', ids: [] })).toBe(hand);
+  });
+
   it('fixes a chain over its port and leaves the others', () => {
     const long = columns(6, [1, 2, 3, 4, 5, 6, 7, 8]);
     const from = run(

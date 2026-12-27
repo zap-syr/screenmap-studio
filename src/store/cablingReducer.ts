@@ -48,6 +48,7 @@ export type CablingAction =
   | { type: 'cabling/clear'; mode: CablingMode; id: string }
   /** The same for several screens, as one step. */
   | { type: 'cabling/clearScreens'; mode: CablingMode; ids: readonly string[] }
+  | { type: 'cabling/autoRouteScreens'; mode: CablingMode; ids: readonly string[] }
   /** Keeps the chains as they are and stops computing them: a plan by hand. */
   | { type: 'cabling/manual'; mode: CablingMode; id: string }
   /**
@@ -229,9 +230,10 @@ export function cablingReducer<S extends CablingState>(state: S, action: Cabling
     );
   }
 
-  if (action.type === 'cabling/clearScreens') {
-    const { mode } = action;
-    return action.ids.reduce((next, id) => cablingReducer(next, { type: 'cabling/clear', mode, id }), state);
+  // Several screens at once, as one step of the history
+  if (action.type === 'cabling/clearScreens' || action.type === 'cabling/autoRouteScreens') {
+    const type = action.type === 'cabling/clearScreens' ? 'cabling/clear' : 'cabling/autoRoute';
+    return action.ids.reduce((next, id) => cablingReducer(next, { type, mode: action.mode, id }), state);
   }
 
   const { id } = action;

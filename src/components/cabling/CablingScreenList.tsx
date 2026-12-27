@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { getDataStatus, getPowerStatus, type ScreenStatus } from '../../lib/cabling/view';
 import { revealInList } from '../../lib/listScroll';
+import { formatCount } from '../../lib/names';
 import ListSection from '../ListSection';
 import ThemeSwatch from '../ThemeSwatch';
 import Checkbox from '../ui/Checkbox';
@@ -55,26 +56,29 @@ export default function CablingScreenList(props: CablingScreenListProps) {
     >
       {patterns.map((pattern, i) => {
         const name = pattern.screenName || 'Untitled';
-        const own = cabling.screens[pattern.id];
         const status = isData
           ? getDataStatus(data.result.screens[i]!, data.result.problem, data.screens[i]!.errors)
           : getPowerStatus(power.project.screens[i]!, power.screens[i]!.errors);
+        // As in the Screens list, the menu of a checked row acts on all checked rows
+        const targets = checked.includes(pattern.id) && checked.length > 1 ? checked : [pattern.id];
+        const many = targets.length > 1;
+        // A hand-made plan is replaced from its section, which asks first
+        const automatic = targets.filter((id) => !cabling.screens[id]?.[ui.mode]?.edited);
         const menu: MenuEntry[] = [
           {
             type: 'item',
             id: 'auto',
-            label: 'Auto route',
-            // A hand-made plan is replaced from its section, which asks first
-            disabled: !!own?.[ui.mode]?.edited,
-            onSelect: () => dispatch({ type: 'cabling/autoRoute', mode: ui.mode, id: pattern.id }),
+            label: many ? `Auto route ${formatCount(automatic.length, 'screen')}` : 'Auto route',
+            disabled: automatic.length === 0,
+            onSelect: () => dispatch({ type: 'cabling/autoRouteScreens', mode: ui.mode, ids: automatic }),
           },
           {
             type: 'item',
             id: 'clear',
-            label: `Clear ${ui.mode} routing`,
+            label: many ? `Clear ${ui.mode} routing of ${targets.length} screens` : `Clear ${ui.mode} routing`,
             danger: true,
-            disabled: !own?.[ui.mode],
-            onSelect: () => dispatch({ type: 'cabling/clear', mode: ui.mode, id: pattern.id }),
+            disabled: !targets.some((id) => cabling.screens[id]?.[ui.mode]),
+            onSelect: () => dispatch({ type: 'cabling/clearScreens', mode: ui.mode, ids: targets }),
           },
         ];
         return (
