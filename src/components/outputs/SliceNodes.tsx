@@ -6,9 +6,10 @@ import { Group, Image as KonvaImage, Rect as KonvaRect, Shape, Text } from 'reac
 import { getTotalResolution } from '../../lib/calc';
 import type { CanvasColors } from '../../lib/canvasColors';
 import { getScreenTopSide, type PlacedSlice } from '../../lib/outputMap/geometry';
+import { LINE_HEIGHT, SECOND_LINE_HEIGHT, TOP_BAR, TOP_FONT, TOP_NAME_ROOM, type TopMark } from '../../lib/outputMap/sliceLabel';
 import { THEMES } from '../../lib/themes';
 import type { Rect } from '../../types/canvas';
-import { DETAILS_FONT, NAME_FONT, TOP_BAR, TOP_FONT, TOP_NAME_ROOM, getLabelLayout } from './sliceLabelLayout';
+import { DETAILS_FONT, JOIN, NAME_FONT, getLabelLayout } from './sliceLabelLayout';
 
 const topMeter = new Konva.Text({ fontSize: TOP_FONT });
 
@@ -140,16 +141,16 @@ interface SliceLabelProps {
   name: string;
   /** The second line, the longest first: the first that fits is shown. */
   details: readonly string[];
-  /** The rotation of the slice, where it carries the mark of its screen's top. */
-  mark?: PlacedSlice['slice']['rotation'];
+  /** The mark of the screen's top, where the slice carries it. */
+  mark?: TopMark;
   colors: CanvasColors;
 }
 
-/** Name and place of a slice in its middle; less of it the smaller the slice is. */
+/** Name and place of a slice in its top left corner; less of it the smaller the slice is. */
 export function SliceLabel({ rect, name, details, mark, colors }: SliceLabelProps): ReactNode {
   const layout = getLabelLayout(rect, name, details, mark);
   if (!layout) return null;
-  const { x, y, width, height, padding, inner, line } = layout;
+  const { x, y, width, height, padding, inner, line, inline, nameWidth } = layout;
 
   return (
     <Group x={x} y={y}>
@@ -157,9 +158,8 @@ export function SliceLabel({ rect, name, details, mark, colors }: SliceLabelProp
       <Text
         x={padding.x}
         y={padding.y}
-        width={inner}
-        height={16}
-        align="center"
+        width={inline ? nameWidth + 1 : inner}
+        height={LINE_HEIGHT}
         verticalAlign="middle"
         wrap="none"
         ellipsis
@@ -171,14 +171,13 @@ export function SliceLabel({ rect, name, details, mark, colors }: SliceLabelProp
       />
       {line && (
         <Text
-          x={padding.x}
-          y={padding.y + 16}
-          width={inner}
-          height={14}
-          align="center"
+          x={inline ? padding.x + nameWidth : padding.x}
+          y={inline ? padding.y : padding.y + LINE_HEIGHT}
+          width={inline ? inner - nameWidth : inner}
+          height={inline ? LINE_HEIGHT : SECOND_LINE_HEIGHT}
           verticalAlign="middle"
           wrap="none"
-          text={line}
+          text={inline ? `${JOIN}${line}` : line}
           fontSize={DETAILS_FONT}
           fill={colors.caption}
           perfectDrawEnabled={false}
