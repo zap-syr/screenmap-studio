@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import Button from '../ui/Button';
 import Dialog from '../ui/Dialog';
 
@@ -17,7 +18,8 @@ export function RouteAgainDialog({ screenName, onCancel, onRoute }: {
   onCancel: () => void;
   onRoute: () => void;
 }) {
-  return (
+  // The sidebar would clip it, and the bar on the stage lets the pointer through
+  return createPortal(
     <Dialog
       title={`Route ${screenName} again?`}
       description="The chains drawn by hand are replaced by automatic ones. Undo brings them back."
@@ -30,7 +32,8 @@ export function RouteAgainDialog({ screenName, onCancel, onRoute }: {
           Route again
         </Button>
       </div>
-    </Dialog>
+    </Dialog>,
+    document.body,
   );
 }
 
