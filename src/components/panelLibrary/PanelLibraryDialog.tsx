@@ -291,6 +291,7 @@ export default function PanelLibraryDialog({
             />
           </div>
           <SegmentedControl<UseFilter>
+            field
             aria-label="Indoor or outdoor"
             value={use}
             options={[

@@ -1,11 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { OBJECT_BAR_GAP, OBJECT_BAR_HEIGHT, placeObjectBar, type BarPlaceInput } from './objectBar';
+import {
+  OBJECT_BAR_GAP, OBJECT_BAR_HEIGHT, placeHeldBar, placeObjectBar, type BarPlaceInput,
+} from './objectBar';
 
 const view = { width: 800, height: 600 };
 const target = { x: 300, y: 200, width: 100, height: 100 };
 const input = (extra: Partial<BarPlaceInput> = {}): BarPlaceInput => ({ target, view, width: 200, ...extra });
 const ABOVE = target.y - OBJECT_BAR_GAP - OBJECT_BAR_HEIGHT;
 const BELOW = target.y + target.height + OBJECT_BAR_GAP;
+
+describe('a bar with a focused field', () => {
+  const held = { place: placeObjectBar(input())!, view: '1' };
+  const moved = input({ target: { ...target, x: 500 } });
+
+  it('stays while its object moves, but not outside the stage', () => {
+    expect(placeHeldBar(held, '1', moved)).toEqual({ place: held.place, held });
+    expect(placeHeldBar(held, '1', { ...moved, width: 700 }).place?.x).toBe(800 - 4 - 700);
+  });
+
+  it('follows its object on another view, and goes with it out of sight', () => {
+    const next = placeHeldBar(held, '2', moved);
+    expect(next.place).toEqual(placeObjectBar(moved));
+    expect(next.held).toEqual({ place: next.place, view: '2' });
+    expect(placeHeldBar(held, '2', input({ target: { ...target, x: 900 } }))).toEqual({ place: null, held: null });
+  });
+});
 
 describe('placeObjectBar', () => {
   it('stands centered above the object', () => {

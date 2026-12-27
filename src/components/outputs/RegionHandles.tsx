@@ -1,5 +1,5 @@
 /** Handles on the border of the selected slice: each moves one edge of its region by whole panels. */
-import type { KeyboardEvent, MouseEvent } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { PlacedSlice, Side } from '../../lib/outputMap/geometry';
 import { getEdgeRange, getScreenEdge, isColumnEdge } from '../../lib/outputMap/region';
 import type { Rect } from '../../types/canvas';
@@ -21,7 +21,9 @@ interface RegionHandlesProps {
 }
 
 export default function RegionHandles({ placed, rect, onDragStart, onStep }: RegionHandlesProps) {
-  if (Math.min(rect.width, rect.height) < HANDLE_MIN_SIDE) return null;
+  const [focused, setFocused] = useState(false);
+  // Arrows can shrink the slice below the limit: a handle with the focus stays, or the next arrow moves the slice
+  if (!focused && Math.min(rect.width, rect.height) < HANDLE_MIN_SIDE) return null;
   const { slice, pattern } = placed;
 
   return (
@@ -68,6 +70,13 @@ export default function RegionHandles({ placed, rect, onDragStart, onStep }: Reg
               onDragStart(side, edge, e);
             }}
             onKeyDown={onKeyDown}
+            onFocus={() => setFocused(true)}
+            onBlur={(e) => {
+              // From handle to handle the focus stays with them
+              if (!(e.relatedTarget instanceof Element && e.relatedTarget.matches('[data-region-handle]'))) {
+                setFocused(false);
+              }
+            }}
           >
             <span
               aria-hidden

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, ty
 import { MAX_POSITION_PX, limitNudge } from '../../lib/canvasCalc';
 import { isModalOpen } from '../../lib/domFocus';
 import { clampNotice, getKeyStep, stepNumber, validateNumberInput } from '../../lib/numberInput';
-import { placeObjectBar, type BarPlacement } from '../../lib/objectBar';
+import { placeHeldBar, placeObjectBar, type HeldPlacement } from '../../lib/objectBar';
 import { markRevert, startFieldPart } from '../../store/historyStamp';
 import type { Rect } from '../../types/canvas';
 import IconButton, { type IconButtonProps } from './IconButton';
@@ -24,6 +24,8 @@ interface ObjectBarProps {
   avoid?: readonly Rect[];
   /** During a drag or a marquee. */
   hidden?: boolean;
+  /** Changes with every zoom and pan of the stage: a bar with a focused field then follows its object. */
+  viewKey?: string;
   /** From the stage (nothing focused) Enter goes into the first field and Tab to the first control. */
   keyboardEntry?: boolean;
   children: ReactNode;
@@ -37,12 +39,13 @@ export default function ObjectBar({
   avoid,
   hidden = false,
   keyboardEntry = false,
+  viewKey = '',
   children,
 }: ObjectBarProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
   // Where it stood when a field got the focus: it does not move under the typing
-  const [held, setHeld] = useState<BarPlacement | null>(null);
+  const [held, setHeld] = useState<HeldPlacement | null>(null);
 
   // The content sets the width; measured before the first paint, then followed
   const measure = useCallback((el: HTMLDivElement | null) => {
@@ -78,7 +81,11 @@ export default function ObjectBar({
   // A field that goes away with the bar reports no blur
   if (hidden && held !== null) setHeld(null);
   if (hidden) return null;
-  const place = held ?? placeObjectBar({ target, view, width, own, avoid });
+  const input = { target, view, width, own, avoid };
+  const viewNow = `${viewKey} ${view.width} ${view.height}`;
+  const kept = held && placeHeldBar(held, viewNow, input);
+  if (kept && kept.held !== held) setHeld(kept.held);
+  const place = kept ? kept.place : placeObjectBar(input);
   return (
     <div
       ref={measure}
@@ -89,7 +96,7 @@ export default function ObjectBar({
       // Until it is measured it has no right place
       style={{ left: place?.x ?? 0, top: place?.y ?? 0, visibility: place && width > 0 ? 'visible' : 'hidden' }}
       onFocus={(e) => {
-        if (e.target instanceof HTMLInputElement && held === null) setHeld(place);
+        if (e.target instanceof HTMLInputElement && held === null && place) setHeld({ place, view: viewNow });
       }}
       onBlur={(e) => {
         if (!isInObjectBar(e.relatedTarget)) setHeld(null);

@@ -75,6 +75,7 @@ import ObjectBar, { type FieldStatus } from '../ui/ObjectBar';
 import { isInObjectBar } from '../ui/objectBarDom';
 import { isMacPlatform } from '../ui/textHelpers';
 import Tooltip from '../ui/Tooltip';
+import { NARROW_STAGE } from '../viewport/stageWidth';
 import ViewportStatusBar, { type StatusNotice } from '../viewport/ViewportStatusBar';
 import ZoomToolbar from '../viewport/ZoomToolbar';
 import { OUTPUTS_SHORTCUTS } from '../viewport/shortcutRows';
@@ -782,12 +783,14 @@ export default function OutputsStage() {
   const metrics: string[] = [];
   if (activeMap) {
     metrics.push(formatCount(sliceCount, 'slice'));
-    if (sliceCount > 0) {
+    // In a narrow window the facts about several selected slices give their room to the hint
+    const short = size.width < NARROW_STAGE && selected.length > 1;
+    if (sliceCount > 0 && !short) {
       const screens = [...new Set(selected.map((s) => s.pattern))];
       metrics.push((screens.length > 0 && getCompleteScreensText(activeMap, screens)) || 'pixel for pixel, 1:1');
     }
     if (selected.length > 1) metrics.push(`${selected.length} selected`);
-    if (unlabelled) metrics.push(unlabelled);
+    if (unlabelled && !short) metrics.push(unlabelled);
   }
   const toggleChecks = () => setChecksOpen((open) => !open);
   const chip = (level: 'error' | 'warning' | 'note'): StatusNotice[] => {
@@ -1090,6 +1093,7 @@ export default function OutputsStage() {
               own={barOwn}
               avoid={barAvoid}
               hidden={barHidden}
+              viewKey={`${view.x} ${view.y} ${view.scale}`}
               keyboardEntry={!splitting}
             >
               {splitting && split && splitTarget && splitRequest ? (
@@ -1111,6 +1115,7 @@ export default function OutputsStage() {
           )}
           {single && !splitting && !drag && !pressed && (
             <RegionHandles
+              key={single.current.slice.id}
               placed={single.current}
               rect={single.rect}
               onDragStart={startRegionDrag(single.original)}

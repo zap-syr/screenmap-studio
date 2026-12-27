@@ -119,6 +119,10 @@ export function SplitBar({ placed, split, onAxis, onAfter, onApply, onClose, onK
   if (!range) return null;
   const set = (after: number) => onAfter(Math.min(range.max, Math.max(range.min, after)));
   const name = `After ${split.axis}`;
+  const isLine = (text: string) =>
+    text !== '' && Number.isInteger(Number(text)) && Number(text) >= range.min && Number(text) <= range.max;
+  // A typed text that names no line: the cut stays where it was, and Enter does not make it
+  const invalid = typed?.after === split.after && !isLine(typed.text);
 
   return (
     <div className="flex items-center" onKeyDown={onKey}>
@@ -136,7 +140,11 @@ export function SplitBar({ placed, split, onAxis, onAfter, onApply, onClose, onK
       </ObjectBarGroup>
       <ObjectBarGroup>
         <span className="px-1 text-caption text-fg-muted">{name}</span>
-        <span className="flex h-5.5 items-center rounded-control-sm border border-field-line bg-field focus-within:border-accent">
+        <span
+          className={`flex h-5.5 items-center rounded-control-sm border bg-field ${
+            invalid ? 'border-danger' : 'border-field-line focus-within:border-accent'
+          }`}
+        >
           <ObjectBarButton
             label={`${name}: one less`}
             icon={<Minus size={12} aria-hidden />}
@@ -157,12 +165,17 @@ export function SplitBar({ placed, split, onAxis, onAfter, onApply, onClose, onK
             value={typed?.after === split.after ? typed.text : split.after}
             onFocus={(e) => e.currentTarget.select()}
             onBlur={() => setTyped(null)}
+            aria-invalid={invalid}
             onChange={(e) => {
               const text = e.currentTarget.value;
-              const next = Number(text);
-              const usable = text !== '' && Number.isInteger(next) && next >= range.min && next <= range.max;
-              setTyped({ text, after: usable ? next : split.after });
-              if (usable) onAfter(next);
+              const usable = isLine(text);
+              setTyped({ text, after: usable ? Number(text) : split.after });
+              if (usable) onAfter(Number(text));
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || !invalid) return;
+              e.preventDefault();
+              e.stopPropagation();
             }}
             className="w-7 bg-transparent text-center text-caption text-fg tabular outline-none"
           />
@@ -174,7 +187,9 @@ export function SplitBar({ placed, split, onAxis, onAfter, onApply, onClose, onK
             onClick={() => set(split.after + 1)}
           />
         </span>
-        <span className="px-1.5 text-caption text-fg-muted tabular">{describeParts(placed, split)}</span>
+        <span role="status" className={`px-1.5 text-caption tabular ${invalid ? 'text-danger' : 'text-fg-muted'}`}>
+          {invalid ? `${range.min} to ${range.max}` : describeParts(placed, split)}
+        </span>
         <Button size="sm" variant="ghost" className="h-5.5!" onClick={onClose}>
           Cancel
         </Button>

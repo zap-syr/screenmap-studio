@@ -782,6 +782,7 @@ export default function InteractiveCanvas() {
             own={barOwn}
             avoid={barAvoid}
             hidden={pressed || marquee !== null}
+            viewKey={`${view.x} ${view.y} ${view.scale}`}
             keyboardEntry
           >
             <ScreenBar

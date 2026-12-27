@@ -78,6 +78,29 @@ function yBelow({ target, own = [] }: BarPlaceInput): number {
   return y;
 }
 
+/** Where the bar was when a field of it got the focus, and the view it stood in. */
+export interface HeldPlacement {
+  place: BarPlacement;
+  view: string;
+}
+
+/**
+ * A bar with a focused field does not move under the typing, also when the object does. A zoom, a pan or another
+ * size of the stage moves it with its object, and a bar that has grown meanwhile stays inside the stage.
+ */
+export function placeHeldBar(
+  held: HeldPlacement,
+  viewKey: string,
+  input: BarPlaceInput,
+): { place: BarPlacement | null; held: HeldPlacement | null } {
+  if (held.view === viewKey) {
+    const x = Math.max(EDGE, Math.min(held.place.x, input.view.width - EDGE - input.width));
+    return { place: { ...held.place, x }, held };
+  }
+  const place = placeObjectBar(input);
+  return { place, held: place && { place, view: viewKey } };
+}
+
 /** null when the object is out of sight: the bar is hidden with it. */
 export function placeObjectBar(input: BarPlaceInput): BarPlacement | null {
   const { target, view, width } = input;
