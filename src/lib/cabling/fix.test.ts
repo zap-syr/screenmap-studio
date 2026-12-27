@@ -3,7 +3,9 @@ import type { DataChain, PowerChain } from '../../types/cabling';
 import { getCapacity } from './controllers';
 import { createControllerSetup, createRouteSettings } from './defaults';
 import { getChainLoad } from './data';
-import { fixDataChains, fixPowerChains, routeRestData, routeRestPower, type UnitRoom } from './fix';
+import {
+  fixDataChains, fixPowerChains, getFirstFree, isChainFull, routeRestData, routeRestPower, type UnitRoom,
+} from './fix';
 import { columns, makeScreen } from './testScreens';
 
 const SCREEN = makeScreen('S', 10, 6); // 192 x 192 px panels
@@ -18,6 +20,25 @@ const units = (...free: number[][]): UnitRoom[] =>
 const data = (panels: string[], port: number, unit = 1): DataChain => ({ panels, port: { unit, port } });
 const power = (panels: string[], circuit: number, phase: number | null = 0): PowerChain => ({ panels, circuit, phase });
 const portsOf = (chains: DataChain[]) => chains.map((c) => `${c.port!.unit}:${c.port!.port}`);
+
+describe('where a chain stands and where the next begins', () => {
+  const upTo = (panels: number) => (extent: { count: number }) => extent.count <= panels;
+
+  it('is full when no panel beside its end fits', () => {
+    const path = columns(6, [1]);
+    expect(isChainFull(path, SCREEN, upTo(6))).toBe(true);
+    expect(isChainFull(path, SCREEN, upTo(7))).toBe(false);
+    expect(isChainFull([], SCREEN, upTo(0))).toBe(false);
+  });
+
+  it('offers the first free panel of the routing order', () => {
+    const settings = createRouteSettings();
+    expect(getFirstFree(SCREEN, [], settings)).toBe(columns(6, [1])[0]);
+    expect(getFirstFree(SCREEN, [{ panels: columns(6, [1]) }], settings)).toBe(columns(6, [2])[0]);
+    const all = Array.from({ length: 10 }, (_, i) => i + 1);
+    expect(getFirstFree(SCREEN, [{ panels: columns(6, all) }], settings)).toBeNull();
+  });
+});
 
 describe('fixing a data chain', () => {
   it('cuts exactly at the limit and puts the rest on the next free port', () => {

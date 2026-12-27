@@ -1,20 +1,21 @@
-import { Fragment, useState, type DragEvent } from 'react';
-import { ChevronDown, MoreHorizontal, Plus, TriangleAlert } from 'lucide-react';
+import { Fragment, useId, useRef, useState, type DragEvent } from 'react';
+import { ChevronDown, ChevronRight, MoreHorizontal, Plus, TriangleAlert } from 'lucide-react';
 import { getChainColor } from '../../lib/cabling/colors';
-import { getUnitsNeeded, type DataScreenResult, type UnitResult } from '../../lib/cabling/data';
+import type { DataScreenResult, UnitResult } from '../../lib/cabling/data';
+import { getMessageSlot } from '../../lib/cabling/slot';
 import {
   formatInt, formatPort, formatUnitScreens, formatUnverified, getRuns, getUnitLetter,
 } from '../../lib/cabling/text';
-import { setPicked } from '../../lib/cabling/ui';
+import { getNextPick, setNextPick, setPicked } from '../../lib/cabling/ui';
 import { MAX_UNITS } from '../../lib/cabling/validate';
-import type { MessageAction } from '../../lib/cabling/view';
-import { formatCount } from '../../lib/names';
+import { getNextDataChain } from '../../lib/cabling/view';
 import IconButton from '../ui/IconButton';
 import Menu, { type MenuEntry } from '../ui/Menu';
-import AutoRouteButton from './AutoRouteButton';
 import CablingSection from './CablingSection';
 import { getScreenView } from './getScreenView';
 import Messages from './Messages';
+import MessageSlot from './MessageSlot';
+import { ChoiceLayer, PortGrid, type PortGridProps } from './NextPicker';
 import type { CablingViewProps } from './types';
 
 const COLUMNS = 'grid grid-cols-[10px_46px_62px_30px_80px_36px_1fr] items-center';
@@ -28,15 +29,55 @@ function formatFree(ports: readonly number[]): string {
   return `${getRuns(ports).map(([a, b]) => (a === b ? `P${a}` : `P${a} to P${b}`)).join(', ')} free`;
 }
 
+/** The line of free ports: it opens the grid of all ports beside the sidebar. */
+function FreePorts({ text, onPick, onPickChain, ...grid }: PortGridProps & { text: string }) {
+  const id = useId();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="ml-3 flex h-[22px] w-fit max-w-full shrink-0 cursor-pointer items-center gap-1 rounded-control-sm px-1 text-caption text-fg-subtle hover:bg-hover hover:text-fg"
+      >
+        <span className="truncate">{text}</span>
+        <ChevronRight size={14} aria-hidden className="shrink-0" />
+      </button>
+      {open && (
+        <ChoiceLayer anchorRef={triggerRef} id={id} label="Next port" side="right" onClose={setOpen}>
+          <PortGrid
+            {...grid}
+            onPick={(port) => {
+              onPick(port);
+              close();
+            }}
+            onPickChain={(index) => {
+              onPickChain(index);
+              close();
+            }}
+          />
+        </ChoiceLayer>
+      )}
+    </>
+  );
+}
+
 interface PortsSectionProps extends CablingViewProps {
   onSelectScreen: (id: string) => void;
 }
 
 /** The chains of the screen with their ports; with two units and more, the ports of all screens unit by unit. */
 export default function PortsSection(props: PortsSectionProps) {
-  const { patterns, cabling, dispatch, ui, onUiChange, onSelectScreen } = props;
+  const { cabling, dispatch, ui, onUiChange, onSelectScreen } = props;
   const view = getScreenView(props);
-  const { screen, dataResult, data, messages, picked } = view;
+  const { screen, dataResult, data, picked } = view;
+  const { slot, rest } = getMessageSlot(view, cabling, 'data');
+  const next = getNextDataChain(data.result, dataResult, getNextPick(ui, screen.id).port ?? null);
   const { units, screens: results } = data.result;
   const grouped = units.length > 1;
   const backup = cabling.controller.backup;
@@ -49,24 +90,22 @@ export default function PortsSection(props: PortsSectionProps) {
     onUiChange((current) => setPicked(current, id, id === screen.id && picked === chain ? null : chain));
   };
 
-  const getAction = (action: MessageAction) => {
-    if (action === 'accept-ports') {
-      return { label: 'Use the new ports', run: () => dispatch({ type: 'cabling/acceptPorts', id: screen.id }) };
-    }
-    if (action === 'backup-off') {
-      return {
-        label: 'Turn backup off',
-        run: () => dispatch({ type: 'cabling/controller', patch: { backup: false } }),
-      };
-    }
-    const needed = Math.min(MAX_UNITS, getUnitsNeeded(patterns, cabling));
-    const more = needed - cabling.controller.units;
-    if (more <= 0) return null;
-    return {
-      label: `Add ${formatCount(more, 'unit')}`,
-      run: () => dispatch({ type: 'cabling/controller', patch: { units: needed } }),
-    };
-  };
+  /** The free ports of a unit, which open the choice of the next port. */
+  const freeLine = (unit: UnitResult) =>
+    unit.freePorts.length > 0 && (
+      <FreePorts
+        text={formatFree(unit.freePorts)}
+        view={view}
+        cabling={cabling}
+        next={next.port}
+        onPick={(port) => {
+          // By hand is where the choice counts and shows
+          if (!dataResult.edited) dispatch({ type: 'cabling/manual', mode: 'data', id: screen.id });
+          onUiChange((current) => setNextPick(current, screen.id, { port }));
+        }}
+        onPickChain={(index) => onUiChange((current) => setPicked(current, screen.id, index))}
+      />
+    );
 
   /** What can be done with the picked chain. */
   const rowMenu = (result: DataScreenResult, chain: number): MenuEntry[] => {
@@ -228,9 +267,7 @@ export default function PortsSection(props: PortsSectionProps) {
         {!closed && (
           <>
             {onUnit.sort((a, b) => a.port - b.port).map(({ result, i }) => row(result, i))}
-            {unit.freePorts.length > 0 && (
-              <p className="truncate pl-4 text-caption leading-[22px] text-fg-subtle">{formatFree(unit.freePorts)}</p>
-            )}
+            {freeLine(unit)}
           </>
         )}
       </Fragment>
@@ -238,11 +275,6 @@ export default function PortsSection(props: PortsSectionProps) {
   };
 
   const hand = dataResult.edited;
-  const note = dataResult.routed
-    ? grouped
-      ? `${units.length} units, ${hand ? 'by hand' : 'auto'}`
-      : hand ? 'edited by hand' : 'automatic'
-    : grouped ? `${units.length} units` : undefined;
   // Chains without a port are in no unit
   const loose = grouped
     ? results.flatMap((result) => result.chains.flatMap((chain, i) => (chain.port ? [] : [{ result, i }])))
@@ -252,36 +284,26 @@ export default function PortsSection(props: PortsSectionProps) {
     <CablingSection
       id="ports"
       title="Ports"
-      note={note}
+      // Whether the plan is by hand is said by the switch of the stage
+      note={grouped ? `${units.length} units` : undefined}
       actions={
-        <>
-          {data.result.capacity && cabling.controller.units < MAX_UNITS && (
-            <IconButton
-              label="Add unit"
-              icon={<Plus size={16} aria-hidden />}
-              onClick={() =>
-                dispatch({ type: 'cabling/controller', patch: { units: cabling.controller.units + 1 } })
-              }
-            />
-          )}
-          {/* Open, Routing has this button; its place is kept, so that nothing in the header moves */}
-          <div className={ui.collapsed.routing ? 'flex' : 'invisible flex'}>
-            <AutoRouteButton
-              screenName={screen.screenName}
-              edited={hand}
-              onRoute={() => dispatch({ type: 'cabling/autoRoute', mode: 'data', id: screen.id })}
-            />
-          </div>
-        </>
+        data.result.capacity && cabling.controller.units < MAX_UNITS && (
+          <IconButton
+            label="Add unit"
+            icon={<Plus size={16} aria-hidden />}
+            onClick={() => dispatch({ type: 'cabling/controller', patch: { units: cabling.controller.units + 1 } })}
+          />
+        )
       }
       ui={ui}
       onUiChange={onUiChange}
     >
-      <Messages messages={messages} getAction={getAction} />
-      {!data.result.capacity ? (
-        <p className="text-caption text-fg-subtle">No result without the limit of a port.</p>
-      ) : !dataResult.routed && !grouped ? (
-        <p className="text-caption text-fg-subtle">Not routed yet.</p>
+      <MessageSlot {...props} slot={slot} />
+      {!data.result.capacity ? null : !dataResult.routed && !grouped ? (
+        <div className="flex flex-col">
+          <p className="text-caption text-fg-subtle">Not routed yet.</p>
+          {freeLine(units[0]!)}
+        </div>
       ) : (
         <div className="flex flex-col">
           <div aria-hidden className={`${COLUMNS} h-[18px] text-caption text-fg-muted`}>
@@ -300,10 +322,14 @@ export default function PortsSection(props: PortsSectionProps) {
               {loose.map(({ result, i }) => row(result, i))}
             </>
           ) : (
-            dataResult.chains.map((_, i) => row(dataResult, i))
+            <>
+              {dataResult.chains.map((_, i) => row(dataResult, i))}
+              {freeLine(units[0]!)}
+            </>
           )}
         </div>
       )}
+      <Messages messages={rest} />
       {dataResult.routed && data.result.capacity && (
         <p className="text-caption text-fg-subtle">
           {hand

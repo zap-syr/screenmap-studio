@@ -1,20 +1,19 @@
 import { Check, MoreHorizontal } from 'lucide-react';
 import { MAX_IMBALANCE, isImbalanced } from '../../lib/cabling/checks';
 import { getChainColor } from '../../lib/cabling/colors';
+import { LINE_NAMES, getMakerFigure, getPhaseNames, type PhaseLoads } from '../../lib/cabling/power';
+import { getMessageSlot } from '../../lib/cabling/slot';
 import {
-  LINE_NAMES, MAX_CIRCUIT_VOLTAGE, getMakerFigure, getPhaseNames, type PhaseLoads,
-} from '../../lib/cabling/power';
-import {
-  formatCalculatedNote, formatImbalance, formatInt, formatLimit, formatNotCounted, formatUnverified, formatUseMaker,
+  formatCalculatedNote, formatImbalance, formatInt, formatNotCounted, formatUnverified, formatUseMaker,
 } from '../../lib/cabling/text';
 import { setPicked } from '../../lib/cabling/ui';
 import { formatLoadCell } from '../../lib/cabling/view';
 import Menu, { type MenuEntry } from '../ui/Menu';
 import Switch from '../ui/Switch';
-import AutoRouteButton from './AutoRouteButton';
 import CablingSection from './CablingSection';
 import { getScreenView } from './getScreenView';
 import Messages from './Messages';
+import MessageSlot from './MessageSlot';
 import type { CablingViewProps } from './types';
 
 // Wide enough for a phase between two lines, "L1-L2"
@@ -44,9 +43,11 @@ function PhaseBoxes({ loads, marked }: { loads: PhaseLoads; marked: boolean }) {
 /** The circuits of the screen, their loads and phases, and the phase loads of the project. */
 export default function CircuitsSection(props: CablingViewProps) {
   const { cabling, dispatch, ui, onUiChange } = props;
-  const { screen, own, powerResult, power, messages, picked } = getScreenView(props);
+  const view = getScreenView(props);
+  const { screen, own, powerResult, power, picked } = view;
+  const { slot, rest } = getMessageSlot(view, cabling, 'power');
   const { supply } = cabling;
-  const { limit, chains, routed, edited, phases } = powerResult;
+  const { limit, chains, routed, phases } = powerResult;
   const three = supply.phases === 3;
   const columns = three ? THREE : ONE;
   const names = getPhaseNames(supply);
@@ -86,41 +87,10 @@ export default function CircuitsSection(props: CablingViewProps) {
     <CablingSection
       id="circuits"
       title="Circuits"
-      note={routed ? (edited ? 'edited by hand' : 'automatic') : undefined}
-      actions={
-        // Open, Routing has this button; its place is kept, so that nothing in the header moves
-        <div className={ui.collapsed.routing ? 'flex' : 'invisible flex'}>
-          <AutoRouteButton
-            screenName={screen.screenName}
-            edited={edited}
-            onRoute={() => dispatch({ type: 'cabling/autoRoute', mode: 'power', id: screen.id })}
-          />
-        </div>
-      }
       ui={ui}
       onUiChange={onUiChange}
     >
-      {!limit ? (
-        <p className="text-caption text-fg-subtle">
-          {powerResult.problem === 'voltage'
-            ? `No result at ${supply.voltage} V, a circuit has at most ${MAX_CIRCUIT_VOLTAGE} V.`
-            : 'No result without the maximum power.'}
-        </p>
-      ) : (
-        <p className="text-caption text-fg-muted">{formatLimit(limit, supply)}</p>
-      )}
-      {limit && limit.by === 'maker' && panel.maxW !== null && (
-        <p className="text-caption text-fg-subtle">{formatCalculatedNote(panel.maxW, limit)}</p>
-      )}
-      {limit && maker !== null && (limit.by === 'maker' || own.useMakerFigure) && (
-        <Switch
-          checked={own.useMakerFigure}
-          onChange={(on) => dispatch({ type: 'cabling/makerFigure', id: screen.id, on })}
-        >
-          {formatUseMaker(maker)}
-        </Switch>
-      )}
-      <Messages messages={messages} />
+      <MessageSlot {...props} slot={slot} />
 
       {limit && !routed && <p className="text-caption text-fg-subtle">Not routed yet.</p>}
       {chains.length > 0 && (
@@ -185,6 +155,19 @@ export default function CircuitsSection(props: CablingViewProps) {
           })}
         </div>
       )}
+
+      {limit && limit.by === 'maker' && panel.maxW !== null && (
+        <p className="text-caption text-fg-subtle">{formatCalculatedNote(panel.maxW, limit)}</p>
+      )}
+      {limit && maker !== null && (limit.by === 'maker' || own.useMakerFigure) && (
+        <Switch
+          checked={own.useMakerFigure}
+          onChange={(on) => dispatch({ type: 'cabling/makerFigure', id: screen.id, on })}
+        >
+          {formatUseMaker(maker)}
+        </Switch>
+      )}
+      <Messages messages={rest} />
 
       {three && phases && (
         <div className="flex flex-col gap-1.5 border-t border-line pt-2">

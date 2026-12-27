@@ -1,4 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject,
+} from 'react';
 import { ChevronDown } from 'lucide-react';
 import { getChainColor } from '../../lib/cabling/colors';
 import { getDevice, getPortSlots } from '../../lib/cabling/controllers';
@@ -9,6 +11,7 @@ import type { NextChain } from '../../lib/cabling/view';
 import { formatCount } from '../../lib/names';
 import type { CablingSetup, PortRef } from '../../types/cabling';
 import FloatingLayer from '../ui/FloatingLayer';
+import type { Side } from '../ui/placement';
 import { numberInputProps } from '../ui/numberInputProps';
 import SegmentedControl from '../ui/SegmentedControl';
 import { fieldClass, labelClass } from '../ui/styles';
@@ -37,7 +40,6 @@ export default function NextPicker({ view, cabling, next, compact, onPick, onPic
   const id = useId();
   const data = next.circuit === null;
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const layerRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const what = data ? 'port' : 'circuit';
 
@@ -45,29 +47,6 @@ export default function NextPicker({ view, cabling, next, compact, onPick, onPic
     setOpen(false);
     triggerRef.current?.focus();
   };
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (triggerRef.current?.contains(target) || layerRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    // Capture phase: Escape closes this list and nothing behind it
-    const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('keydown', onKeyDown, true);
-    };
-  }, [open]);
 
   return (
     <>
@@ -96,15 +75,7 @@ export default function NextPicker({ view, cabling, next, compact, onPick, onPic
         <ChevronDown size={14} aria-hidden className="text-fg-muted" />
       </button>
       {open && (
-        <FloatingLayer
-          ref={layerRef}
-          anchorRef={triggerRef}
-          id={id}
-          role="dialog"
-          aria-label={`Next ${what}`}
-          offset={6}
-          className="rounded-panel border border-popover bg-raised p-3 shadow-popover outline-none"
-        >
+        <ChoiceLayer anchorRef={triggerRef} id={id} label={`Next ${what}`} onClose={setOpen}>
           {data ? (
             <PortGrid
               view={view}
@@ -132,9 +103,60 @@ export default function NextPicker({ view, cabling, next, compact, onPick, onPic
               }}
             />
           )}
-        </FloatingLayer>
+        </ChoiceLayer>
       )}
     </>
+  );
+}
+
+interface ChoiceLayerProps {
+  anchorRef: RefObject<HTMLElement | null>;
+  id: string;
+  label: string;
+  side?: Side;
+  /** A press outside or Escape; Escape gives the focus back to the trigger. */
+  onClose: (open: false) => void;
+  children: ReactNode;
+}
+
+/** The popover of a choice of the next port or circuit, beside its trigger. */
+export function ChoiceLayer({ anchorRef, id, label, side, onClose, children }: ChoiceLayerProps) {
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (anchorRef.current?.contains(target) || layerRef.current?.contains(target)) return;
+      onClose(false);
+    };
+    // Capture phase: Escape closes this list and nothing behind it
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose(false);
+      anchorRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [anchorRef, onClose]);
+
+  return (
+    <FloatingLayer
+      ref={layerRef}
+      anchorRef={anchorRef}
+      id={id}
+      role="dialog"
+      aria-label={label}
+      side={side}
+      offset={6}
+      className="rounded-panel border border-popover bg-raised p-3 shadow-popover outline-none"
+    >
+      {children}
+    </FloatingLayer>
   );
 }
 
@@ -171,7 +193,7 @@ const CELL = 'flex h-7 w-6 items-center justify-center rounded-control-sm border
 const FREE = 'cursor-pointer border-control text-fg shadow-[inset_0_-3px_0_var(--chain)] hover:bg-hover';
 const CHOSEN = 'ring-2 ring-fg';
 
-interface PortGridProps {
+export interface PortGridProps {
   view: ReturnType<typeof getScreenView>;
   cabling: CablingSetup;
   next: PortRef | null;
@@ -179,7 +201,7 @@ interface PortGridProps {
   onPickChain: (index: number) => void;
 }
 
-function PortGrid({ view, cabling, next, onPick, onPickChain }: PortGridProps) {
+export function PortGrid({ view, cabling, next, onPick, onPickChain }: PortGridProps) {
   const { units, screens } = view.data.result;
   const setup = cabling.controller;
   const device = getDevice(setup);

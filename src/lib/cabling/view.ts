@@ -12,7 +12,7 @@ import { getNextCircuit, getNextPort } from './next';
 import { getPhaseNames, type CircuitLoad, type PowerResult } from './power';
 import {
   NO_CONTROLLER_TEXT, NO_PORT_LIMIT_TEXT, NO_POWER_TEXT, PANEL_OVER_CIRCUIT_TEXT, PANEL_OVER_PORT_TEXT, VOLTAGE_TEXT,
-  formatBreakerAbove, formatChainChip, formatCircuit, formatCircuitFill, formatCircuitOverload, formatDuplicate,
+  formatBreakerAbove, formatCircuit, formatCircuitOverload, formatDuplicate,
   formatErrorCount, formatGapJumpers, formatMakerChosen, formatNearLimit, formatNoPorts, formatPanelCountOverload,
   formatPort, formatPortChanged, formatPortOverload, formatPortsChanged, formatRemovedPanels, formatStartUnit,
   formatUnconnected, formatUnitOverload, formatPortsUsed, formatGroupedCircuitOverload,
@@ -90,25 +90,6 @@ export function getNextPowerChain(
 ): NextChain {
   const circuit = getNextCircuit(chains, picked.circuit ?? null);
   return { label: formatCircuit(circuit), color: circuit - 1, port: null, circuit, phase: picked.phase ?? null };
-}
-
-/** The line above the stage for the picked chain: "P2: 12 panels, 442,368 px, 67%". */
-export function getDataChip(result: DataScreenResult, chain: number, units: number): string {
-  const found = result.chains[chain];
-  if (!found) return '';
-  const { label } = getDataChains(result, units)[chain]!;
-  return found.load
-    ? formatChainChip(label, found.panels.length, found.load.px, found.load.percent)
-    : `${label}: ${formatCount(found.panels.length, 'panel')}`;
-}
-
-export function getPowerChip(result: PowerResult, chain: number, supply: SupplyLines): string {
-  const found = result.chains[chain];
-  if (!found) return '';
-  const { label } = getPowerChains(result, supply)[chain]!;
-  const panels = formatCount(found.panels.length, 'panel');
-  const { load } = found;
-  return load ? `${label}: ${panels}, ${load.amps.toFixed(1)} A, ${formatCircuitFill(load)}` : `${label}: ${panels}`;
 }
 
 // ---------- Messages ----------

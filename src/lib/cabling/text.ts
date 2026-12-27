@@ -479,6 +479,10 @@ export function formatUnitOverload(finding: {
 /** The chips of the status bar are short, so that a narrow bar keeps their text. */
 export const formatUnconnected = (panels: number) => `${panels} not connected`;
 
+/** The same as a sentence, in the message over the table. */
+export const formatFreePanels = (panels: number) =>
+  `${formatCount(panels, 'panel')} ${panels === 1 ? 'is' : 'are'} not connected.`;
+
 export const formatGapJumpers = (count: number) => formatCount(count, 'jumper');
 
 // The captions under the stage; `short` is for the one line of a low stage. A zoom hint follows the pills in one
