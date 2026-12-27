@@ -112,7 +112,8 @@ describe('the chips of the status bar', () => {
     setup.screens[CENTER.id] = { ...own, data: { ...own.data!, edited: true, chains } };
     const cabling = resolveDataCabling([CENTER], setup);
     const messages = getDataMessages(CENTER, cabling, checkData(CENTER, cabling), true);
-    expect(messages.map((m) => m.text).join(' ')).toContain('36 panels are in chains without a port.');
+    // The sum is said once, by the chip; the message keeps to the ports
+    expect(messages.map((m) => m.text).join(' ')).toContain('CENTER needs 16 ports, unit A gives 10 with backup.');
     expect(getStageNotices(checkData(CENTER, cabling), messages).map((n) => n.text)).toEqual([
       '1 error',
       '48 not connected',

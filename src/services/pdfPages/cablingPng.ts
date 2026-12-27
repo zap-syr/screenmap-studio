@@ -7,7 +7,7 @@ import { MAX_IMBALANCE } from '../../lib/cabling/checks';
 import type { StageScene } from '../../lib/cabling/draw';
 import { getCablingPngScene } from '../../lib/cabling/exportCabling';
 import type { StageLayout } from '../../lib/cabling/layout';
-import type { PrintSection } from '../../lib/cabling/print';
+import { getDrawingMarks, type PrintSection } from '../../lib/cabling/print';
 import { getScreenCablingState } from '../../lib/cabling/screenState';
 import { formatImbalance, formatPanelAssumptions, getUnitLetter } from '../../lib/cabling/text';
 import type { StageSide } from '../../lib/cabling/ui';
@@ -19,8 +19,8 @@ import type { CablingMode, CablingSetup } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import type { PdfProjectMetadata } from '../../types/pdf';
 import {
-  alertNotes, dataNotes, dataStats, dataTable, looseList, noticeBox, powerNotes, powerStats, powerTable, wrapNotes,
-  type Alert, type CablingPagePlan,
+  alertNotes, cutNames, dataNotes, dataStats, dataTable, looseList, noticeBox, powerNotes, powerStats, powerTable,
+  wrapNotes, type Alert, type CablingPagePlan,
 } from './cabling';
 import { buildFrame, type FrameLogo } from './frame';
 import { checkMark, markItems, markWidth, noteItems, statItems, titleItems, type Note } from './parts';
@@ -51,10 +51,10 @@ const UNDER_COLUMNS = 4;
 const MIN_DRAWING_H = 170;
 /** A small screen is not blown up further than this: points for each pixel of the drawing. */
 const MAX_GROW = 1.2;
-/** The columns of a list beside the drawing, which shows the rest. */
+/** The columns of a list beside the drawing, which shows the rest. The last one holds "1545% OVER" whole. */
 const NARROW = {
-  data: { columns: [0, 1, 2, 4], widths: [50, 52, 46, 46] },
-  power: { columns: [0, 1, 2, 5, 6], widths: [42, 38, 40, 35, 40] },
+  data: { columns: [0, 1, 2, 4], widths: [46, 46, 40, 62] },
+  power: { columns: [0, 1, 2, 5, 6], widths: [40, 36, 36, 34, 62] },
 } as const;
 
 export interface CablingSheetPlan {
@@ -157,6 +157,33 @@ function texts(plan: CablingSheetPlan, hiddenLengths: boolean): { alerts: Alert[
   return { alerts, notes };
 }
 
+/**
+ * The lines of the alerts in at most `room` lines. Only errors give way: the panels that nothing feeds and the
+ * warnings keep their lines, and the errors that are left out are counted.
+ */
+export function fitSheetAlerts(measure: Measure, alerts: readonly Alert[], room: number): Note[] {
+  const all = wrapNotes(measure, alerts);
+  if (all.length <= room) return all;
+  const short = alerts.map((alert) => cutNames(measure, alert));
+  const errors = short.filter((alert) => alert.kind === 'errors');
+  const rest = wrapNotes(measure, short.filter((alert) => alert.kind !== 'errors'));
+  const cut = wrapNotes(measure, errors);
+  if (cut.length + rest.length <= room) return [...cut, ...rest];
+
+  const shown: Note[] = [];
+  let said = 0;
+  for (const alert of errors) {
+    const lines = wrapNotes(measure, [alert]);
+    // One line stays for the count of the others
+    if (shown.length + lines.length > room - rest.length - 1) break;
+    shown.push(...lines);
+    said++;
+  }
+  const hidden = errors.slice(said).reduce((n, alert) => n + alert.count, 0);
+  const more = formatCount(hidden, said > 0 ? 'more error' : 'error');
+  return [...shown, ...(hidden > 0 ? [{ text: `${more}: Export PDF`, bold: true }] : []), ...rest];
+}
+
 /** What the marks of the drawing mean, as signs. */
 function legendItems(measure: Measure, y: number, plan: CablingSheetPlan): PageItem[] {
   const { page } = plan;
@@ -186,6 +213,9 @@ function legendItems(measure: Measure, y: number, plan: CablingSheetPlan): PageI
     sign(18, (at) => [line(at, at + 4), line(at + 7, at + 11), line(at + 14, at + 18)], `even ${what}`);
   }
   sign(9, (at) => [svg(at, `<path d="M5 0l5 10H0z" ${fill}/>`)], 'direction');
+  if (getDrawingMarks(plan.drawing.scene, plan.drawing.layout).gaps) {
+    sign(18, (at) => [0, 1, 2, 3].map((i) => line(at + i * 5, at + i * 5 + 2)), 'passes panels by');
+  }
   items.push(...textItem(measure, x, y + 3, '1,1 = row,column as on the test pattern', 9, {
     max: AREA.x + AREA.w - x, min: 7,
   }));
@@ -306,12 +336,7 @@ export function buildCablingSheet(
   const maxAlerts = Math.max(
     2, Math.floor((floor - TOP - MIN_DRAWING_H - LEGEND_H - GAP) / LINE) - noteLines.length,
   );
-  let alertLines = wrapNotes(measure, alerts);
-  if (alertLines.length > maxAlerts) {
-    const shown = alertLines.slice(0, maxAlerts - 1);
-    const more = formatCount(alertLines.length - shown.length, 'more line');
-    alertLines = [...shown, { text: `${more} of errors and warnings: Export PDF`, bold: true }];
-  }
+  const alertLines = fitSheetAlerts(measure, alerts, maxAlerts);
   const bottomOf = (lines: number) => floor - LEGEND_H - lines * LINE - GAP;
   let lines = [...alertLines, ...wrapNotes(measure, notes)];
   let list = placeList(measure, plan, aspect, bottomOf(lines.length));

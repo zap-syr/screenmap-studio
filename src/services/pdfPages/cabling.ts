@@ -482,7 +482,7 @@ function pictureItems(pictures: readonly Picture[], y: number, maxHeight: number
 }
 
 /** A grouped alert with as many of its names as one line takes. */
-function cutNames(measure: Measure, alert: Alert): Alert {
+export function cutNames(measure: Measure, alert: Alert): Alert {
   const { names, body } = alert;
   if (!names || wrapNotes(measure, [alert]).length === 1) return alert;
   for (let shown = names.length - 1; ; shown--) {

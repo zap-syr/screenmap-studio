@@ -337,8 +337,9 @@ export const formatRouted = (what: 'port' | 'circuit', panels: number, chains: n
   `Routed ${formatCount(panels, 'panel')} on ${chains === 1 ? `a new ${what}` : `new ${what}s`}`;
 
 /**
- * "MAIN needs 40 ports, units A and B give 20 with backup. 200 panels are in chains without a port." When other
- * screens hold ports the number left for this one is named, and when the pixels run out, the limit of a unit.
+ * "MAIN needs 40 ports, units A and B give 20 with backup." When other screens hold ports the number left for
+ * this one is named, and when the pixels run out, the limit of a unit. The panels that are left without a port are
+ * counted by the status bar.
  */
 export function formatNoPorts(
   screenName: string,
@@ -349,26 +350,24 @@ export function formatNoPorts(
     shared: boolean;
     totalPx: number | null;
     units: number;
-    panels: number;
   },
   backup: boolean,
 ): string {
-  const { reason, needed, available, shared, totalPx, units, panels } = finding;
+  const { reason, needed, available, shared, totalPx, units } = finding;
   const letters = formatUnitLetters(Array.from({ length: units }, (_, i) => i + 1));
   const one = units === 1;
   const who = one ? 'unit A' : `units ${letters}`;
   const needs = `${screenName} needs ${formatCount(needed, 'port')}`;
-  const loose = `${formatCount(panels, 'panel')} ${panels === 1 ? 'is' : 'are'} in chains without a port.`;
   if (reason === 'pixels') {
     const Who = who[0]!.toUpperCase() + who.slice(1);
     return (
       `${needs}. ${Who} ${one ? 'has' : 'have'} ports left but not the pixels: ` +
-      `one unit carries ${formatInt(totalPx ?? 0)} px. ${loose}`
+      `one unit carries ${formatInt(totalPx ?? 0)} px.`
     );
   }
   const spare = backup ? ' with backup' : '';
-  if (shared) return `${needs}, ${who} ${one ? 'has' : 'have'} ${available} left for it${spare}. ${loose}`;
-  return `${needs}, ${who} ${one ? 'gives' : 'give'} ${available}${spare}. ${loose}`;
+  if (shared) return `${needs}, ${who} ${one ? 'has' : 'have'} ${available} left for it${spare}.`;
+  return `${needs}, ${who} ${one ? 'gives' : 'give'} ${available}${spare}.`;
 }
 
 /** A port as a plan or a refused move names it, "B-P15" or "B11" for a backup port. */
@@ -597,7 +596,7 @@ export function formatDrawingLegend(
     ...(shown.chains ? [marks, 'Arrows show the direction.'] : []),
     ...(shown.loose ? ['# and long dashes: a chain without a port.'] : []),
     ...(shown.over ? ['OVER: above the limit.'] : []),
-    ...(shown.gaps ? ['Dotted: over removed panels.'] : []),
+    ...(shown.gaps ? ['Dotted: a jumper passes panels without feeding them.'] : []),
     ...(shown.unconnected ? ['Gray dashed panels: not connected.'] : []),
     ...(shown.elsewhere ? ['Gray panels: listed on another page.'] : []),
   ].join(' ');

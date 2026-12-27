@@ -12,7 +12,8 @@ import type { CablingViewProps } from './types';
 const BOX = {
   error: 'border-danger/40 bg-(--danger-bg) text-danger',
   free: 'border-line text-warning',
-  limit: 'border-line text-fg-muted',
+  // No frame: with one it reads as an empty field
+  limit: 'border-transparent text-fg-muted',
 } as const;
 
 /** Three lines at most; a longer text is whole in its tooltip. */
