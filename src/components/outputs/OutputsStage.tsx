@@ -85,6 +85,7 @@ import OutputForm, { AddOutputsForm } from './OutputForm';
 import { createHatch } from './hatch';
 import RegionHandles from './RegionHandles';
 import { SliceBar, SplitBar } from './SliceBar';
+import { getPartMark, getTopMark, type TopMark } from '../../lib/outputMap/sliceLabel';
 import { getLabelLayout } from './sliceLabelLayout';
 import { Hatch, SliceLabel, SliceShape } from './SliceNodes';
 import StagePopover from './StagePopover';
@@ -671,6 +672,7 @@ export default function OutputsStage() {
         outside,
         left,
         showTop: current.slice.rotation !== 0 || turned,
+        mark: current.slice.rotation !== 0 || turned ? getTopMark(rect, current.slice.rotation) : undefined,
       };
     });
   });
@@ -703,12 +705,7 @@ export default function OutputsStage() {
   if (single && !drag) {
     const { span, pattern, rect, slice } = single.current;
     const details = detailsOf(single);
-    const layout = getLabelLayout(
-      single.rect,
-      getSliceLabel(span, pattern),
-      details,
-      single.showTop ? slice.rotation : undefined,
-    );
+    const layout = getLabelLayout(single.rect, getSliceLabel(span, pattern), details, single.mark);
     if (!layout?.wholeName || layout.line !== details[0]) {
       const turned = slice.rotation !== 0 ? `, rotated ${slice.rotation}` : '';
       unlabelled = `${getSliceTitle(span, pattern)}: ${rect.width} x ${rect.height} px${turned}`;
@@ -741,7 +738,7 @@ export default function OutputsStage() {
   );
 
   // The split line and the two ranges, over the slice that is being cut
-  let preview: { line: number[]; labels: { rect: Rect; text: string }[] } | null = null;
+  let preview: { line: number[]; labels: { rect: Rect; text: string; mark?: TopMark }[] } | null = null;
   const splitItem = splitTarget && items.find((item) => item.id === splitTarget.slice.id);
   if (split && splitItem) {
     const { span, pattern, source, slice } = splitItem.current;
@@ -773,8 +770,8 @@ export default function OutputsStage() {
     preview = {
       line: vertical ? [x, a.y - 8, x, a.y + a.height + 8] : [a.x - 8, y, a.x + a.width + 8, y],
       labels: [
-        { rect: a, text: range(first, near) },
-        { rect: b, text: range(split.after + 1, count - near) },
+        { rect: a, text: range(first, near), mark: getPartMark(splitItem.mark, a, splitItem.rect) },
+        { rect: b, text: range(split.after + 1, count - near), mark: getPartMark(splitItem.mark, b, splitItem.rect) },
       ],
     };
   }
@@ -980,7 +977,7 @@ export default function OutputsStage() {
                       rect={item.rect}
                       name={getSliceLabel(item.current.span, item.current.pattern)}
                       details={detailsOf(item)}
-                      mark={item.showTop ? item.current.slice.rotation : undefined}
+                      mark={item.mark}
                       colors={colors}
                     />
                   );
@@ -1028,7 +1025,7 @@ export default function OutputsStage() {
                   <>
                     <Line points={preview.line} stroke={colors.outline} strokeWidth={2} dash={[6, 4]} />
                     {preview.labels.map((label) => (
-                      <SliceLabel key={label.text} rect={label.rect} name={label.text} details={[]} colors={colors} />
+                      <SliceLabel key={label.text} rect={label.rect} name={label.text} details={[]} mark={label.mark} colors={colors} />
                     ))}
                   </>
                 )}

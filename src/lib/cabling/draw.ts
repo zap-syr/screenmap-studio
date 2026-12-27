@@ -60,6 +60,9 @@ export interface Drawn {
   beyond: Record<Side, number>;
 }
 
+/** What the numbers at the edges take above and left of the screen. */
+export const EDGE_NUMBER_ROOM = { top: 15, left: 22 } as const;
+
 /** A panel smaller than this on screen has no label of its own: its column and row are numbered at the edges. */
 export const hasPanelLabels = (layout: StageLayout, scale: number) =>
   layout.cellWidth * scale >= 40 && layout.cellHeight * scale >= 16;
@@ -269,8 +272,8 @@ export function drawStage(
   const units = scene.window ? null : getUnitGroups(layout, scene.chains);
   if (units) {
     drawUnits(units);
-    if (units.axis === 'columns') reach.top = beyond.top + (labelled ? 0 : 15) + 32;
-    else reach.left = beyond.left + (labelled ? 0 : 22) + 32;
+    if (units.axis === 'columns') reach.top = beyond.top + (labelled ? 0 : EDGE_NUMBER_ROOM.top) + 32;
+    else reach.left = beyond.left + (labelled ? 0 : EDGE_NUMBER_ROOM.left) + 32;
     if (units.axis === 'columns') reach.bottom = beyond.bottom + 6;
     else reach.right = beyond.right + 6;
   }
@@ -710,8 +713,8 @@ export function drawStage(
     const start = columns ? view.x : view.y;
     // The bracket stands outside the labels and the numbers of its side
     const across = columns
-      ? view.y - beyond.top - (labelled ? 0 : 15) - 12
-      : view.x - beyond.left - (labelled ? 0 : 22) - 12;
+      ? view.y - beyond.top - (labelled ? 0 : EDGE_NUMBER_ROOM.top) - 12
+      : view.x - beyond.left - (labelled ? 0 : EDGE_NUMBER_ROOM.left) - 12;
     const line = (from: Point, ...to: Point[]) => {
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);

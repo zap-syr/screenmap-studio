@@ -1,6 +1,8 @@
 import type { Ref } from 'react';
 import { Info } from 'lucide-react';
+import { useElementSize } from '../../hooks/useElementSize';
 import { getReservedCaptions, type CaptionScreen } from '../../lib/cabling/captions';
+import { placeCard, type CardPlaceInput } from '../../lib/cabling/cardPlace';
 import { PLANNING_NOTICE, PLANNING_SHORT, REAR_NUMBERS_CAPTION, type Caption } from '../../lib/cabling/text';
 import type { EmptyStage } from '../../lib/cabling/view';
 import Tooltip from '../ui/Tooltip';
@@ -26,6 +28,22 @@ export function EmptyMessage({ title, text, lines }: EmptyStage) {
     <div className="rounded-control border border-line bg-panel/90 px-4 py-1.5 text-center">
       <p className="text-title font-semibold text-fg">{title}</p>
       <p className="text-body text-fg-muted">{text}</p>
+    </div>
+  );
+}
+
+/** The card of wiring by hand, at its own size in a place that follows the screen. */
+export function PlacedCard({ message, ...stage }: { message: EmptyStage } & Omit<CardPlaceInput, 'card'>) {
+  const [ref, card] = useElementSize<HTMLDivElement>();
+  const { x, y } = placeCard({ ...stage, card });
+  return (
+    <div
+      ref={ref}
+      className="pointer-events-none absolute w-max max-w-[calc(100%-0.5rem)]"
+      // Until it is measured it has no right place
+      style={{ left: x, top: y, visibility: card.width > 0 && stage.view.width > 0 ? 'visible' : 'hidden' }}
+    >
+      <EmptyMessage {...message} />
     </div>
   );
 }
