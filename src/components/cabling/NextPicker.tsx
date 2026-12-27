@@ -18,8 +18,8 @@ import { fieldClass, labelClass } from '../ui/styles';
 import Tooltip from '../ui/Tooltip';
 import type { getScreenView } from './getScreenView';
 
-/** Ports in one line of the grid; units with more wrap. */
-const PER_LINE = 16;
+/** Ports in one line of the grid, main and backup ones, also the 20 of the larger controllers; more wrap. */
+const PER_LINE = 20;
 const CIRCUIT_CHIPS = 16;
 const MAX_CIRCUIT = 999;
 const PHASES = [0, 1, 2] as const;

@@ -68,7 +68,7 @@ export default function CablingScreenList(props: CablingScreenListProps) {
           {
             type: 'item',
             id: 'auto',
-            label: many ? `Auto route ${formatCount(automatic.length, 'screen')}` : 'Auto route',
+            label: many && automatic.length > 0 ? `Auto route ${formatCount(automatic.length, 'screen')}` : 'Auto route',
             disabled: automatic.length === 0,
             onSelect: () => dispatch({ type: 'cabling/autoRouteScreens', mode: ui.mode, ids: automatic }),
           },
