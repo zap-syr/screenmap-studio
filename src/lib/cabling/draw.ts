@@ -3,7 +3,7 @@
 // is drawn.
 import type { PanelKey } from '../../types/cabling';
 import { clampScale, type ViewTransform } from '../viewZoom';
-import { getChainColor, type CablingColors } from './colors';
+import { PAPER_NUMBER_ON_TONE, getChainColor, getUnitTone, type CablingColors } from './colors';
 import {
   findJumpers, getExtent, getGridKeys, getPresentMask, mirrorColumn, type PanelPitch, type ScreenGrid,
 } from './grid';
@@ -149,6 +149,12 @@ export function drawStage(
       (cellW >= ctx.measureText(`${layout.rows},${layout.cols}`).width + 10 && cellH >= strip + roomUnderNumber()));
   // What the labels and captions on paper keep off
   const numbers: (Obstacle & { key: PanelKey })[] = [];
+  // Data chains name their unit once the project has two: the panels of each get its tone
+  const unitOf = new Map(
+    scene.chains.flatMap((chain) =>
+      chain.unit === undefined ? [] : chain.panels.map((key) => [key, chain.unit!] as const),
+    ),
+  );
 
   for (let row = fromRow; row < toRow; row++) {
     for (let column = fromColumn; column < toColumn; column++) {
@@ -157,7 +163,8 @@ export function drawStage(
       const x = view.x + column * cellW;
       const y = view.y + row * cellH;
       const present = mask[index] === 1;
-      ctx.fillStyle = present ? colors.panel : colors.hole;
+      const unit = present ? unitOf.get(keys[index]!) : undefined;
+      ctx.fillStyle = unit ? getUnitTone(unit, !!scene.paper).tint : present ? colors.panel : colors.hole;
       ctx.fillRect(x, y, cellW, cellH);
       if (!present) hatch(ctx, x, y, cellW, cellH, colors.holeStripe);
       ctx.strokeStyle = colors.panelLine;
@@ -415,9 +422,11 @@ export function drawStage(
     ctx.textBaseline = 'alphabetic';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3;
-    ctx.strokeStyle = colors.background;
-    ctx.fillStyle = colors.label;
     for (const { key, rect } of numbers) {
+      // On a tone the edge around the number is of the tone, and the number darker
+      const unit = unitOf.get(key);
+      ctx.strokeStyle = unit ? getUnitTone(unit, true).tint : colors.background;
+      ctx.fillStyle = unit ? PAPER_NUMBER_ON_TONE : colors.label;
       ctx.strokeText(key, rect.x + 2, rect.y + labelSize + 1);
       ctx.fillText(key, rect.x + 2, rect.y + labelSize + 1);
     }
@@ -718,12 +727,17 @@ export function drawStage(
     groups.forEach(({ unit, from, to }, i) => {
       const a = start + (from - 1) * cell + 2;
       const b = start + to * cell - 2;
-      ctx.strokeStyle = colors.label;
+      // In the hue of the unit's tone, with a thicker bar
+      const { accent } = getUnitTone(unit, !!scene.paper);
+      ctx.strokeStyle = accent;
       line(point(a, across + 6), point(a, across), point(b, across), point(b, across + 6));
+      ctx.lineWidth = 3;
+      line(point(a, across), point(b, across));
+      ctx.lineWidth = 1;
       const letter = getUnitLetter(unit);
       const name = [`Unit ${letter}`, letter].find((text) => ctx.measureText(text).width <= b - a + 4);
       if (name) {
-        ctx.fillStyle = colors.text;
+        ctx.fillStyle = accent;
         ctx.save();
         const middle = point((a + b) / 2, across - 5);
         ctx.translate(middle.x, middle.y);

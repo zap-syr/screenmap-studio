@@ -1,6 +1,6 @@
-import { Fragment, useId, useRef, useState, type DragEvent } from 'react';
+import { useId, useRef, useState, type DragEvent } from 'react';
 import { ChevronDown, ChevronRight, MoreHorizontal, Plus, TriangleAlert } from 'lucide-react';
-import { getChainColor } from '../../lib/cabling/colors';
+import { getChainColor, getUnitTone } from '../../lib/cabling/colors';
 import type { DataScreenResult, UnitResult } from '../../lib/cabling/data';
 import { getMessageSlot } from '../../lib/cabling/slot';
 import {
@@ -222,7 +222,13 @@ export default function PortsSection(props: PortsSectionProps) {
     const full = unit.freePorts.length === 0 && dragFrom !== unit.unit;
     const hovered = dragOver === unit.unit;
     return (
-      <Fragment key={unit.unit}>
+      <div key={unit.unit} className="relative flex flex-col">
+        {/* The tone of the unit, as on the stage; outside the columns, so nothing moves */}
+        <span
+          aria-hidden
+          className="absolute inset-y-0.5 -left-2 w-[3px] rounded-full"
+          style={{ background: getUnitTone(unit.unit).accent }}
+        />
         <button
           type="button"
           aria-expanded={!closed}
@@ -270,7 +276,7 @@ export default function PortsSection(props: PortsSectionProps) {
             {freeLine(unit)}
           </>
         )}
-      </Fragment>
+      </div>
     );
   };
 
