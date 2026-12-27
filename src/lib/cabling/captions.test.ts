@@ -13,12 +13,10 @@ const STATES = Array.from(
 
 describe('the captions of the stage', () => {
   it('keeps room for everything a screen can say, in every mode, side and state of its chains', () => {
-    for (const screen of [false, true].flatMap((gaps) => [false, true].map((units) => ({ gaps, units })))) {
+    for (const screen of [{ units: false }, { units: true }]) {
       const [data, power] = getReservedCaptions(screen);
-      // What this screen cannot show: gaps without removed panels, unit lines with one unit or in circuits
-      const possible = STATES.filter(
-        (s) => (screen.gaps || !s.gaps) && (screen.units || !s.unitLines) && !(s.power && s.unitLines),
-      );
+      // What this screen cannot show: unit lines with one unit or in circuits
+      const possible = STATES.filter((s) => (screen.units || !s.unitLines) && !(s.power && s.unitLines));
       for (const state of possible) {
         const reserved = (state.power ? power! : data!).lines;
         const lines = getCaptions(state);
@@ -35,9 +33,9 @@ describe('the captions of the stage', () => {
   });
 
   it('keeps no room for what a screen cannot say', () => {
-    const plain = getReservedCaptions({ gaps: false, units: false }).map((stack) => stack.lines.length);
-    const full = getReservedCaptions({ gaps: true, units: true }).map((stack) => stack.lines.length);
-    expect(plain).toEqual([3, 3]);
+    const plain = getReservedCaptions({ units: false }).map((stack) => stack.lines.length);
+    const full = getReservedCaptions({ units: true }).map((stack) => stack.lines.length);
+    expect(plain).toEqual([4, 4]);
     expect(full).toEqual([5, 4]);
   });
 

@@ -1,6 +1,6 @@
 // From the computed cabling to what the stage and the sidebar show of one screen. Pure.
 import type { StatusMetric } from '../../types/app';
-import type { PanelKey, SupplySetup } from '../../types/cabling';
+import type { PanelKey, PortRef, SupplySetup } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import { formatCount } from '../names';
 import { formatDecimal } from '../projectionLayout';
@@ -8,6 +8,7 @@ import { formatTotalWeight, type Units } from '../units';
 import { isError, type Finding } from './checks';
 import type { DataCabling, DataScreenResult } from './data';
 import type { LoadLevel } from './load';
+import { getNextCircuit, getNextPort } from './next';
 import { getPhaseNames, type CircuitLoad, type PowerResult } from './power';
 import {
   NO_CONTROLLER_TEXT, NO_PORT_LIMIT_TEXT, NO_POWER_TEXT, PANEL_OVER_CIRCUIT_TEXT, PANEL_OVER_PORT_TEXT, VOLTAGE_TEXT,
@@ -57,6 +58,38 @@ export function getPowerChains(result: PowerResult, supply: SupplyLines): StageC
     level: load?.level ?? 'ok',
     color: circuit - 1,
   }));
+}
+
+/** What the next chain drawn by hand gets, as the "Next" button says and the stage draws it. */
+export interface NextChain {
+  label: string | null;  // "A-P5", "C4"; null when no port is free
+  color: number;
+  port: PortRef | null;
+  circuit: number | null;
+  phase: 0 | 1 | 2 | null; // null is automatic
+}
+
+export function getNextDataChain(
+  { units }: Pick<DataCabling, 'units'>,
+  { chains, startUnit }: Pick<DataScreenResult, 'chains' | 'startUnit'>,
+  picked: PortRef | null,
+): NextChain {
+  const port = getNextPort(units, chains, startUnit, picked);
+  return {
+    label: port ? formatPort('P', port.port, port.unit, units.length) : null,
+    color: port ? port.port - 1 : 0,
+    port,
+    circuit: null,
+    phase: null,
+  };
+}
+
+export function getNextPowerChain(
+  { chains }: Pick<PowerResult, 'chains'>,
+  picked: { circuit?: number; phase?: 0 | 1 | 2 },
+): NextChain {
+  const circuit = getNextCircuit(chains, picked.circuit ?? null);
+  return { label: formatCircuit(circuit), color: circuit - 1, port: null, circuit, phase: picked.phase ?? null };
 }
 
 /** The line above the stage for the picked chain: "P2: 12 panels, 442,368 px, 67%". */
@@ -340,14 +373,20 @@ export function getPowerMetrics({ totals }: Pick<PowerResult, 'totals'>, units: 
 export interface EmptyStage {
   title: string;
   text: string;
+  /** The first-use card of wiring by hand: its further lines. */
+  lines?: string[];
 }
 
-/** What the stage says while there is no chain to draw, also after the last one was deleted. */
+/**
+ * What the stage says while there is no chain to draw, also after the last one was deleted. With the label of the
+ * next chain (`next`) it says how to wire the screen by hand.
+ */
 export function getEmptyStage(
   mode: 'data' | 'power',
   data: Pick<DataCabling, 'problem'> | null,
   power: Pick<PowerResult, 'limit' | 'problem'> | null,
   chains: number,
+  next: string | null = null,
 ): EmptyStage | null {
   if (chains > 0) return null;
   const title = mode === 'data' ? 'No chains yet' : 'No circuits yet';
@@ -359,7 +398,42 @@ export function getEmptyStage(
     if (power?.problem === 'voltage') return { title, text: VOLTAGE_TEXT };
   }
   const what = mode === 'data' ? 'chain' : 'circuit';
-  return { title, text: `Use Auto route, or drag across panels to draw a ${what}.` };
+  if (!next) return { title, text: `Use Auto route, or drag across panels to draw a ${what}.` };
+  return {
+    title: 'Wire this screen by hand',
+    text: `Click a panel: it becomes the start of ${next}.`,
+    lines: [
+      'Arrow keys add the next panel. Shift + arrow jumps over a gap.',
+      'Or drag across panels with the mouse. Auto routes the whole screen.',
+    ],
+  };
+}
+
+/** The one hint of the status bar for the state of the stage. */
+export function getStageHint(state: {
+  drawing: boolean;
+  /** What the last drawing took from other chains. */
+  note: string | null;
+  /** A start is offered. */
+  offered: boolean;
+  picked: { name: string; over: boolean; full: boolean } | null;
+  manual: boolean;
+  /** There is something to draw against: without the limit of a port there is not. */
+  ready: boolean;
+  next: string | null;
+  mode: 'data' | 'power';
+}): string {
+  const { picked, next } = state;
+  if (state.drawing) return 'Release to keep. Drag back to take panels off.';
+  if (state.note) return state.note;
+  if (state.offered) return 'Arrows route. Enter keeps it, Esc drops it.';
+  if (!state.manual) return 'Click or drag a panel to change it by hand.';
+  if (picked) {
+    if (picked.over) return `${picked.name} is over. Arrow back removes a panel.`;
+    if (picked.full && next) return `${picked.name} is full. Enter starts ${next}.`;
+    return `Arrows extend. Shift jumps. Enter: next ${state.mode === 'data' ? 'port' : 'circuit'}.`;
+  }
+  return state.ready ? 'Click a panel to start, or drag across panels.' : '';
 }
 
 /** The note of a row of the screen list: "-", "not routed", "9 ports", "no power data" (amber). */

@@ -3,10 +3,11 @@
 import type { CablingMode, CablingSetup, DataChain, PanelKey, PortRef, PowerChain, RouteSettings } from '../../types/cabling';
 import type { PortCapacity } from './controllers';
 import { fitsPort, getChainLoad, resolveDataCabling, type DataScreen, type UnitResult } from './data';
-import { getExtent, type ScreenGrid } from './grid';
+import { getNeighbor } from './edit';
+import { addToExtent, getExtent, toCell, type ScreenGrid } from './grid';
 import { fromUnit, getNextCircuit } from './next';
 import { resolveProjectPower, type PowerScreen } from './power';
-import { autoRoute, cutPath, type Fits } from './route';
+import { autoRoute, cutPath, getRouteLines, type Fits } from './route';
 import { formatCircuit, formatPort, formatRouted, formatSplit } from './text';
 
 /** What a unit still takes, as `DataCabling.units` says it. */
@@ -107,6 +108,31 @@ const freeGrid = (screen: ScreenGrid, chains: readonly { panels: readonly PanelK
   rows: screen.rows,
   removedPanels: [...screen.removedPanels, ...chains.flatMap((chain) => chain.panels)],
 });
+
+/**
+ * Whether the chain takes no further panel: none beside its end fits, or, where it has no present neighbor, not
+ * even one inside its rectangle.
+ */
+export function isChainFull(panels: readonly PanelKey[], screen: ScreenGrid, fits: Fits): boolean {
+  const extent = getExtent(panels);
+  const end = panels[panels.length - 1];
+  if (end === undefined) return false;
+  const beside = (['up', 'down', 'left', 'right'] as const)
+    .map((direction) => getNeighbor(end, direction, screen))
+    .filter((key) => key !== null && !panels.includes(key));
+  return beside.length > 0
+    ? beside.every((key) => !fits(addToExtent(extent, toCell(key!))))
+    : !fits({ ...extent, count: extent.count + 1 });
+}
+
+/** Where a chain begins by the routing settings: the panel that Enter offers next. Null without a free one. */
+export function getFirstFree(
+  screen: ScreenGrid,
+  chains: readonly { panels: readonly PanelKey[] }[],
+  settings: RouteSettings,
+): PanelKey | null {
+  return getRouteLines(freeGrid(screen, chains), settings)[0]?.[0] ?? null;
+}
 
 /**
  * Routes the free panels by the settings, as new chains on the next free ports. What finds no port stays

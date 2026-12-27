@@ -27,6 +27,8 @@ export interface StageScene {
   picked: number | null;
   /** While a chain is drawn: the panels it took so far. */
   drawing: readonly PanelKey[] | null;
+  /** The index in `chains` of a start that is only offered so far: marked, with a dot, and nothing fades. */
+  pending?: number | null;
   /** How the lengths of jumpers read. */
   unitSystem: Units;
   // The following are for printed pages; the stage of the app uses none of them
@@ -221,6 +223,8 @@ export function drawStage(
   const picked = scene.picked === null ? undefined : scene.chains[scene.picked];
   if (picked) tint(picked.panels, colorOf(scene.picked!), 0.14, 'solid');
   if (picked && scene.drawing) tint(scene.drawing, colorOf(scene.picked!), 0.3, 'dashed');
+  const started = scene.pending == null ? undefined : scene.chains[scene.pending];
+  if (started) tint(started.panels, colors.text, 0.18, 'dashed');
 
   // ---------- Where the labels go ----------
   const lineWidth = 4 * clampScale(scale, 0.5, 1.25);
@@ -323,15 +327,16 @@ export function drawStage(
   }
   ctx.globalAlpha = 1;
 
-  // The handle at the end of the picked chain, to drag it on
-  const handle = picked && !scene.window ? shapes[scene.picked!] : null;
+  // The handle at the end of the picked chain, to drag it on; on an offered start, where it begins
+  const at = picked ? scene.picked : started ? scene.pending! : null;
+  const handle = at !== null && !scene.window ? shapes[at] : null;
   if (handle) {
     const { x, y } = toScreen(handle.panels[handle.panels.length - 1]!);
     ctx.beginPath();
     ctx.arc(x, y, 7, 0, Math.PI * 2);
     ctx.fillStyle = colors.text;
     ctx.fill();
-    ctx.strokeStyle = colorOf(scene.picked!);
+    ctx.strokeStyle = colorOf(at!);
     ctx.lineWidth = 3;
     ctx.stroke();
   }

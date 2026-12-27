@@ -5,8 +5,23 @@ import { PLANNING_NOTICE, PLANNING_SHORT, REAR_NUMBERS_CAPTION, type Caption } f
 import type { EmptyStage } from '../../lib/cabling/view';
 import Tooltip from '../ui/Tooltip';
 
-/** The message of a stage without chains; framed, as it may lie over the screen. */
-export function EmptyMessage({ title, text }: EmptyStage) {
+/**
+ * The message of a stage without chains; framed, as it may lie over the screen. The card of wiring by hand lets
+ * the pointer through to the panels under it.
+ */
+export function EmptyMessage({ title, text, lines }: EmptyStage) {
+  if (lines) {
+    return (
+      <div className="flex max-w-84 flex-col gap-1.5 rounded-panel border border-line bg-panel/95 px-4 py-3 shadow-popover">
+        <p className="text-title font-semibold text-fg">{title}</p>
+        {[text, ...lines].map((line) => (
+          <p key={line} className="text-body text-fg-muted">
+            {line}
+          </p>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="rounded-control border border-line bg-panel/90 px-4 py-1.5 text-center">
       <p className="text-title font-semibold text-fg">{title}</p>
@@ -15,13 +30,35 @@ export function EmptyMessage({ title, text }: EmptyStage) {
   );
 }
 
-interface Stack {
-  lines: readonly Caption[];
-  /** The planning notice of the power side. */
-  notice: boolean;
+/**
+ * The planning notice of the power side, in its own corner left of the zoom toolbar. It ends under the Undo toast.
+ * A narrow stage says it short, with the whole sentence in its tooltip.
+ */
+export function PlanningNotice({ short }: { short: boolean }) {
+  const text = (
+    <p tabIndex={short ? 0 : undefined} className="flex items-start gap-1.5 rounded-control-sm bg-app/85 px-1 text-caption text-fg-subtle">
+      <Info size={14} aria-hidden className="mt-px shrink-0" />
+      <span className="line-clamp-3">{short ? PLANNING_SHORT : PLANNING_NOTICE}</span>
+    </p>
+  );
+  return (
+    <div className="absolute bottom-2 left-2 right-[calc(50%+7.5rem)] flex justify-start">
+      {short ? (
+        <Tooltip content={PLANNING_NOTICE} maxWidth={360} side="top" className="min-w-0">
+          {text}
+        </Tooltip>
+      ) : (
+        text
+      )}
+    </div>
+  );
 }
 
-function CaptionStack({ lines, notice, className }: Stack & { className: string }) {
+interface Stack {
+  lines: readonly Caption[];
+}
+
+function CaptionStack({ lines, className }: Stack & { className: string }) {
   return (
     <div aria-hidden={className === 'invisible' || undefined} className={`flex flex-col items-center gap-1 ${className}`}>
       {lines.map(({ full }) => (
@@ -29,23 +66,17 @@ function CaptionStack({ lines, notice, className }: Stack & { className: string 
           {full}
         </p>
       ))}
-      {notice && (
-        <p className="flex max-w-3xl items-start gap-2 rounded-control-sm bg-app/85 px-2 text-left text-caption text-fg-subtle">
-          <Info size={14} aria-hidden className="mt-px shrink-0" />
-          {PLANNING_NOTICE}
-        </p>
-      )}
     </div>
   );
 }
 
 /** All captions in one line that is cut off where the stage ends, with the whole texts in its tooltip. */
-function CaptionLine({ lines, notice }: Stack) {
-  if (lines.length === 0 && !notice) return null;
-  // The line is cut at its end: the planning notice and the mirrored view go first
+function CaptionLine({ lines }: Stack) {
+  if (lines.length === 0) return null;
+  // The line is cut at its end: the mirrored view goes first
   const ordered = [...lines].sort((a, b) => Number(b === REAR_NUMBERS_CAPTION) - Number(a === REAR_NUMBERS_CAPTION));
-  const short = [...(notice ? [PLANNING_SHORT] : []), ...ordered.map((line) => line.short)].join(' | ');
-  const full = [...(notice ? [PLANNING_NOTICE] : []), ...ordered.map((line) => line.full)].join(' ');
+  const short = ordered.map((line) => line.short).join(' | ');
+  const full = ordered.map((line) => line.full).join(' ');
   return (
     <Tooltip content={full} maxWidth={360} className="pointer-events-auto min-w-0">
       <p tabIndex={0} className="flex min-w-0 items-center gap-1.5 rounded-control-sm bg-app/85 px-2 text-caption text-fg-muted">
@@ -68,7 +99,7 @@ interface StageCaptionsProps extends Stack {
  * The captions under the stage. The screen is fitted above them, so nothing that appears there may move the drawing:
  * a high stage keeps the height of the longest they can be for this screen, a low one says them in one line.
  */
-export default function StageCaptions({ ref, screen, lines, notice, short }: StageCaptionsProps) {
+export default function StageCaptions({ ref, screen, lines, short }: StageCaptionsProps) {
   return (
     <>
       {/*
@@ -85,7 +116,7 @@ export default function StageCaptions({ ref, screen, lines, notice, short }: Sta
           short ? 'flex h-6 items-center justify-center' : ''
         }`}
       >
-        {short ? <CaptionLine lines={lines} notice={notice} /> : <CaptionStack lines={lines} notice={notice} className="" />}
+        {short ? <CaptionLine lines={lines} /> : <CaptionStack lines={lines} className="" />}
       </div>
     </>
   );

@@ -37,18 +37,17 @@ export function getCaptions(state: CaptionState): Caption[] {
 
 /** What never changes with the mode, the side or the chains. */
 export interface CaptionScreen {
-  /** It has removed panels, so a jumper can cross them. */
-  gaps: boolean;
   /** The project has several controller units. */
   units: boolean;
 }
 
 /** The longest captions a screen can have in each mode: a high stage keeps room for the taller of the two. */
-export function getReservedCaptions({ gaps, units }: CaptionScreen): { lines: Caption[]; notice: boolean }[] {
-  const longest = { chains: true, hiddenLabels: true, gaps, hiddenLengths: false, edgeNumbers: true, rear: true };
+export function getReservedCaptions({ units }: CaptionScreen): { lines: Caption[] }[] {
+  // Any chain can get a jumper that passes panels by, so its line is always reserved
+  const longest = { chains: true, hiddenLabels: true, gaps: true, hiddenLengths: false, edgeNumbers: true, rear: true };
   return [
-    { lines: getCaptions({ ...longest, power: false, backup: true, unitLines: units }), notice: false },
+    { lines: getCaptions({ ...longest, power: false, backup: true, unitLines: units }) },
     // Circuits are not fed by a unit of the controller
-    { lines: getCaptions({ ...longest, power: true, backup: false, unitLines: false }), notice: true },
+    { lines: getCaptions({ ...longest, power: true, backup: false, unitLines: false }) },
   ];
 }
