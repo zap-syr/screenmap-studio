@@ -13,7 +13,6 @@ import ExportFooter from '../ExportFooter';
 import ScreenLibraryList, { type ScreenRowState } from '../ScreenLibraryList';
 import Checkbox from '../ui/Checkbox';
 import OutputMapListSection from './OutputMapListSection';
-import OutputSelectionSection from './OutputSelectionSection';
 
 function getRowState(state: ScreenState | undefined, hasOutputs: boolean, selected: boolean): ScreenRowState {
   const row = { draggable: false, addable: false, removable: false, selected };
@@ -32,7 +31,7 @@ function getRowState(state: ScreenState | undefined, hasOutputs: boolean, select
 
 /**
  * Left panel of the Outputs view, with the skeleton of the Canvas view: output maps and project screens in the
- * scrolling part; below it, always in view, Selection and the export footer.
+ * scrolling part; below it, always in view, the export footer. The selected slice is edited at the slice.
  */
 export default function OutputsSidebar() {
   const { patterns } = usePatterns();
@@ -103,8 +102,6 @@ export default function OutputsSidebar() {
           />
         </div>
       </div>
-      {/* Pinned with the footer: the Position fields are always in view */}
-      <OutputSelectionSection />
       <ExportFooter
         label={runningLabel ?? label}
         onExport={exportTargets}

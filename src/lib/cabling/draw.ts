@@ -3,7 +3,7 @@
 // is drawn.
 import type { PanelKey } from '../../types/cabling';
 import { clampScale, type ViewTransform } from '../viewZoom';
-import { getChainColor, type CablingColors } from './colors';
+import { PAPER_NUMBER_ON_TONE, getChainColor, getUnitTone, type CablingColors } from './colors';
 import {
   findJumpers, getExtent, getGridKeys, getPresentMask, mirrorColumn, type PanelPitch, type ScreenGrid,
 } from './grid';
@@ -27,6 +27,8 @@ export interface StageScene {
   picked: number | null;
   /** While a chain is drawn: the panels it took so far. */
   drawing: readonly PanelKey[] | null;
+  /** The index in `chains` of a start that is only offered so far: marked, with a dot, and nothing fades. */
+  pending?: number | null;
   /** How the lengths of jumpers read. */
   unitSystem: Units;
   // The following are for printed pages; the stage of the app uses none of them
@@ -88,7 +90,7 @@ interface Label {
 
 interface Gap {
   chain: number;
-  /** The step of the chain that crosses removed panels. */
+  /** The step of the chain that passes panels by. */
   step: number;
   text: string;
 }
@@ -147,6 +149,12 @@ export function drawStage(
       (cellW >= ctx.measureText(`${layout.rows},${layout.cols}`).width + 10 && cellH >= strip + roomUnderNumber()));
   // What the labels and captions on paper keep off
   const numbers: (Obstacle & { key: PanelKey })[] = [];
+  // Data chains name their unit once the project has two: the panels of each get its tone
+  const unitOf = new Map(
+    scene.chains.flatMap((chain) =>
+      chain.unit === undefined ? [] : chain.panels.map((key) => [key, chain.unit!] as const),
+    ),
+  );
 
   for (let row = fromRow; row < toRow; row++) {
     for (let column = fromColumn; column < toColumn; column++) {
@@ -155,7 +163,8 @@ export function drawStage(
       const x = view.x + column * cellW;
       const y = view.y + row * cellH;
       const present = mask[index] === 1;
-      ctx.fillStyle = present ? colors.panel : colors.hole;
+      const unit = present ? unitOf.get(keys[index]!) : undefined;
+      ctx.fillStyle = unit ? getUnitTone(unit, !!scene.paper).tint : present ? colors.panel : colors.hole;
       ctx.fillRect(x, y, cellW, cellH);
       if (!present) hatch(ctx, x, y, cellW, cellH, colors.holeStripe);
       ctx.strokeStyle = colors.panelLine;
@@ -221,6 +230,8 @@ export function drawStage(
   const picked = scene.picked === null ? undefined : scene.chains[scene.picked];
   if (picked) tint(picked.panels, colorOf(scene.picked!), 0.14, 'solid');
   if (picked && scene.drawing) tint(scene.drawing, colorOf(scene.picked!), 0.3, 'dashed');
+  const started = scene.pending == null ? undefined : scene.chains[scene.pending];
+  if (started) tint(started.panels, colors.text, 0.18, 'dashed');
 
   // ---------- Where the labels go ----------
   const lineWidth = 4 * clampScale(scale, 0.5, 1.25);
@@ -323,15 +334,16 @@ export function drawStage(
   }
   ctx.globalAlpha = 1;
 
-  // The handle at the end of the picked chain, to drag it on
-  const handle = picked && !scene.window ? shapes[scene.picked!] : null;
+  // The handle at the end of the picked chain, to drag it on; on an offered start, where it begins
+  const at = picked ? scene.picked : started ? scene.pending! : null;
+  const handle = at !== null && !scene.window ? shapes[at] : null;
   if (handle) {
     const { x, y } = toScreen(handle.panels[handle.panels.length - 1]!);
     ctx.beginPath();
     ctx.arc(x, y, 7, 0, Math.PI * 2);
     ctx.fillStyle = colors.text;
     ctx.fill();
-    ctx.strokeStyle = colorOf(scene.picked!);
+    ctx.strokeStyle = colorOf(at!);
     ctx.lineWidth = 3;
     ctx.stroke();
   }
@@ -410,9 +422,11 @@ export function drawStage(
     ctx.textBaseline = 'alphabetic';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3;
-    ctx.strokeStyle = colors.background;
-    ctx.fillStyle = colors.label;
     for (const { key, rect } of numbers) {
+      // On a tone the edge around the number is of the tone, and the number darker
+      const unit = unitOf.get(key);
+      ctx.strokeStyle = unit ? getUnitTone(unit, true).tint : colors.background;
+      ctx.fillStyle = unit ? PAPER_NUMBER_ON_TONE : colors.label;
       ctx.strokeText(key, rect.x + 2, rect.y + labelSize + 1);
       ctx.fillText(key, rect.x + 2, rect.y + labelSize + 1);
     }
@@ -516,16 +530,14 @@ export function drawStage(
     for (const { rect } of set) ends.push({ owner: -1, rect });
 
     const lengths: Gap[] = [];
-    if (scene.screen.removedPanels.length > 0) {
-      for (const i of priority) {
-        const chain = scene.chains[i]!;
-        const shape = shapes[i];
-        if (!shape) continue;
-        for (const jumper of findJumpers(chain.panels, scene.screen, mask)) {
-          if (!jumper.crossesGap || !inWindow(jumper.to)) continue;
-          const step = chain.panels.indexOf(jumper.to) - 1;
-          lengths.push({ chain: i, step, text: formatJumperLength(jumper.lengthMm, scene.unitSystem) });
-        }
+    for (const i of priority) {
+      const chain = scene.chains[i]!;
+      const shape = shapes[i];
+      if (!shape) continue;
+      for (const jumper of findJumpers(chain.panels, scene.screen)) {
+        if (!jumper.passes || !inWindow(jumper.to)) continue;
+        const step = chain.panels.indexOf(jumper.to) - 1;
+        lengths.push({ chain: i, step, text: formatJumperLength(jumper.lengthMm, scene.unitSystem) });
       }
     }
     ctx.font = `600 11px ${FONT}`;
@@ -613,7 +625,7 @@ export function drawStage(
     ctx.restore();
   }
 
-  /** The line of a chain, from the label at its start to the one at its end; `dashed` steps cross removed panels. */
+  /** The line of a chain, from the label at its start to the one at its end; `dashed` steps pass panels by. */
   function drawLine(shape: ChainShape, i: number, color: string, dashed: readonly number[]) {
     const points = shape.panels.map(toScreen);
     // A lead goes out to a label beside the screen
@@ -646,7 +658,8 @@ export function drawStage(
     ctx.lineWidth = lineWidth;
     ctx.stroke();
 
-    // Dotted on paper, where dashes already mean an even chain
+    // Dotted on paper, where dashes already mean an even chain. Thinner: it feeds none of what it passes
+    ctx.lineWidth = Math.max(1, lineWidth * 0.6);
     ctx.setLineDash(scene.paper ? [1, 8] : [7, 7]);
     for (const step of dashed) {
       ctx.beginPath();
@@ -714,12 +727,17 @@ export function drawStage(
     groups.forEach(({ unit, from, to }, i) => {
       const a = start + (from - 1) * cell + 2;
       const b = start + to * cell - 2;
-      ctx.strokeStyle = colors.label;
+      // In the hue of the unit's tone, with a thicker bar
+      const { accent } = getUnitTone(unit, !!scene.paper);
+      ctx.strokeStyle = accent;
       line(point(a, across + 6), point(a, across), point(b, across), point(b, across + 6));
+      ctx.lineWidth = 3;
+      line(point(a, across), point(b, across));
+      ctx.lineWidth = 1;
       const letter = getUnitLetter(unit);
       const name = [`Unit ${letter}`, letter].find((text) => ctx.measureText(text).width <= b - a + 4);
       if (name) {
-        ctx.fillStyle = colors.text;
+        ctx.fillStyle = accent;
         ctx.save();
         const middle = point((a + b) / 2, across - 5);
         ctx.translate(middle.x, middle.y);

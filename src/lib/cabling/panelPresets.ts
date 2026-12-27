@@ -1,21 +1,21 @@
 // Panel power presets: the built-in ones, and the file format of the user's own ones (also the form they are
-// stored in). Figures and sources: design/cabling-panels-power.md of the notes repository, read 2026-12-25. Pure.
-import type { PanelPower, PanelPowerPreset } from '../../types/cabling';
+// stored in). The built-in ones are rows of the panel library (panelLibrary/), which a test holds them to. Pure.
+import type { PanelPower, PanelPowerPreset, PanelSize } from '../../types/cabling';
 import { PROJECT_APP_ID } from '../../types/project';
 import { nextCopyName } from '../copyName';
 import { isObject, readString, type IdFactory } from '../fileFields';
 import { formatCount, nextNumberedName } from '../names';
 import { formatDecimal } from '../projectionLayout';
+import { MAX_PANEL_MM, MAX_PANEL_RES } from '../projectFile';
 import { createPanelPower } from './defaults';
 import { readPanelPower } from './validate';
 
 /** Where the figures of a built-in preset were read. */
-export type PresetStatus = 'maker' | 'third-party' | 'secondary';
+export type PresetStatus = 'maker' | 'third-party';
 
 export const PRESET_STATUS_TEXT: Record<PresetStatus, string> = {
-  maker: 'From a document of the maker. Check it against the data sheet of your panel.',
-  'third-party': 'From a document of the maker on another site. Check it against the data sheet of your panel.',
-  secondary: 'Not from the maker. Check it against the data sheet of your panel.',
+  maker: 'From a document of the manufacturer. Check it against the data sheet of your panel.',
+  'third-party': 'From a document of the manufacturer on another site. Check it against the data sheet of your panel.',
 };
 
 export interface BuiltInPanelPreset extends PanelPowerPreset {
@@ -34,39 +34,41 @@ function builtIn(
   return { id: `builtin:${id}`, name, status, note, power };
 }
 
-/** The maximum is per panel; the source is printed with the plan, so it says when the maker is not behind a figure. */
+/**
+ * The panels Settings offers to copy, a few of the library under the ids they have always had: the library itself
+ * is loaded on demand. The maximum is per panel; the source is printed with the plan.
+ */
 export const BUILT_IN_PANEL_PRESETS: readonly BuiltInPanelPreset[] = [
   builtIn('roe-bp2v2', 'ROE Black Pearl BP2V2', 'maker', {
-    maxW: 190, avgW: 95, weightKg: 9.35, makerChain230: 20, makerChain120: 10,
-    source: 'ROE brochure, Feb 2024; panels per circuit: ROE manual v1.8, third-party copy',
-  }, 'Other ROE documents give 185 or 160 W.'),
+    maxW: 190, avgW: 95, weightKg: 9.35, source: 'ROE BP2V2 brochure, 2024-02-03',
+  }, 'Manual chain 20 / 10 is above 16 A (17.3 A), not used'),
   builtIn('roe-cb5-mkii', 'ROE Carbon CB5 MKII', 'maker', {
-    maxW: 480, avgW: 240, weightKg: 13.6, source: 'ROE brochure, Apr 2026',
-  }, 'The first generation draws more.'),
+    maxW: 480, avgW: 240, weightKg: 13.6, source: 'ROE Carbon MKII brochure, 2026-04-01',
+  }, 'The first generation draws more'),
   builtIn('roe-rb26f', 'ROE Ruby RB2.6F', 'maker', {
-    maxW: 210, avgW: 105, weightKg: 8.1, source: 'ROE brochure, Sep 2025',
-  }),
+    maxW: 215, avgW: 110, weightKg: 8.1, source: 'ROE Ruby page, read 2026-12',
+  }, 'Brochures of 2023 and 2025 give 210 / 105 W; higher used'),
   builtIn('roe-gp26', 'ROE Graphite GP2.6', 'maker', {
-    maxW: 320, avgW: 160, weightKg: 9, source: 'ROE brochure, Mar 2026',
+    maxW: 320, avgW: 160, weightKg: 9, source: 'ROE Graphite brochure, 2026-03-13',
   }),
   builtIn('absen-pl25-pro-v2', 'Absen PL2.5 Pro V2', 'maker', {
     maxW: 170, avgW: 58, weightKg: 7.8, makerChain230: 14, makerChain120: 7,
-    source: 'Absen PL V2 sheet, Apr 2025; panels per circuit: manual, third-party copy',
-  }),
-  builtIn('absen-pl29-pro-v2', 'Absen PL2.9 Pro V2', 'maker', {
-    maxW: 153, avgW: 51, weightKg: 8, makerChain230: 14, makerChain120: 7,
-    source: 'Absen PL V2 sheet, Apr 2025; panels per circuit: manual, third-party copy',
-  }, 'The manual gives 180 W.'),
+    source: 'Absen PL V2 sheet, 2025-04-30; chain: manual',
+  }, 'Chain 220 / 110 V, third-party manual copy'),
+  builtIn('absen-pl29-pro-v2', 'Absen PL2.9 Pro V2', 'third-party', {
+    maxW: 180, avgW: 60, weightKg: 8, makerChain230: 14, makerChain120: 7,
+    source: 'Absen PL V2 manual (720 W/m2), third-party copy',
+  }, 'Data sheet gives 153 / 51 W, the higher manual figure is used. Chain 220 / 110 V'),
   builtIn('absen-pl39-pro-v2', 'Absen PL3.9 Pro V2', 'maker', {
     maxW: 200, avgW: 67, weightKg: 8, makerChain230: 14, makerChain120: 7,
-    source: 'Absen PL V2 sheet, Apr 2025; panels per circuit: manual, third-party copy',
-  }, 'The manual gives 180 W.'),
-  builtIn('infiled-or39-mk2', 'INFiLED OR3.9mk2 Ultra', 'maker', {
-    maxW: 360, avgW: 120, weightKg: 12.5, source: 'INFiLED product page, Dec 2026',
+    source: 'Absen PL V2 sheet, 2025-04-30; chain: manual',
+  }, 'Manual gives 180 W, the higher sheet figure is used. Chain 220 / 110 V'),
+  builtIn('infiled-or39-mk2', 'INFiLED ORAR3.9mk2 Ultra', 'maker', {
+    maxW: 360, avgW: 120, weightKg: 12.5, source: 'INFiLED product page, read 2026-12',
   }),
-  builtIn('unilumin-upad-iv-26', 'Unilumin Upad IV 2.6', 'secondary', {
-    maxW: 120, avgW: 40, weightKg: 6.3, source: '4Wall rental listing, not a document of the maker, Dec 2026',
-  }),
+  builtIn('unilumin-upad-iv-26', 'Unilumin UPAD IV 2.6 (SMD1515, V3.0)', 'maker', {
+    maxW: 155, avgW: 52, weightKg: 6.3, source: 'Unilumin spec sheet V3.0, 2023-05',
+  }, 'Older version draws 120 W; if unknown use this'),
 ];
 
 const VALUES = Object.keys(createPanelPower()).filter((key) => key !== 'preset') as (keyof PanelPowerPreset['power'])[];
@@ -78,6 +80,21 @@ export const OWN_PRESET_TEXT = 'Your own preset. Check its values against the da
 
 /** The figures printed beside the source. The connector and the power factor are not figures of a source. */
 const SOURCED = ['maxW', 'avgW', 'weightKg', 'makerChain230', 'makerChain120'] as const;
+
+/** Sources of the built-in presets of earlier versions: projects hold them, and they speak of figures too. */
+const FORMER_SOURCES: readonly string[] = [
+  'ROE brochure, Feb 2024; panels per circuit: ROE manual v1.8, third-party copy',
+  'ROE brochure, Apr 2026',
+  'ROE brochure, Sep 2025',
+  'ROE brochure, Mar 2026',
+  'Absen PL V2 sheet, Apr 2025; panels per circuit: manual, third-party copy',
+  'INFiLED product page, Dec 2026',
+  '4Wall rental listing, not a document of the maker, Dec 2026',
+];
+
+/** Under a preset name that no list gives these values any more. */
+export const CHANGED_PRESET_TEXT =
+  'The lists give other values under this name now, or not this name. Choose the panel again to compare.';
 
 type PanelPatch = Partial<Omit<PanelPower, 'preset'>>;
 
@@ -91,7 +108,9 @@ export function dropPresetSource(
   presets: readonly PanelPowerPreset[],
 ): PanelPatch {
   const changed = SOURCED.some((key) => key in patch && patch[key] !== panel[key]);
-  const fromPreset = panel.source !== '' && presets.some((p) => p.power.source === panel.source);
+  const fromPreset =
+    panel.source !== '' &&
+    (FORMER_SOURCES.includes(panel.source) || presets.some((p) => p.power.source === panel.source));
   return changed && fromPreset ? { ...patch, source: '' } : patch;
 }
 
@@ -126,7 +145,7 @@ export function serializePresets(presets: readonly PanelPowerPreset[]): string {
       app: PROJECT_APP_ID,
       type: PRESET_FILE_TYPE,
       version: PRESET_FILE_VERSION,
-      presets: presets.map(({ id, name, power }) => ({ id, name, ...power })),
+      presets: presets.map(({ id, name, power, size }) => ({ id, name, ...power, ...size })),
     },
     null,
     2,
@@ -174,6 +193,21 @@ export function describeImport(
   return { kind: unsaved ? 'error' : 'info', text: lines.join(' ') };
 }
 
+/** The size fields of a preset entry, with the limits a screen has; undefined when it has none. */
+function readPanelSize(entry: Record<string, unknown>, reset: string[]): PanelSize | undefined {
+  const size: PanelSize = {};
+  const limits = { widthMm: MAX_PANEL_MM, heightMm: MAX_PANEL_MM, resX: MAX_PANEL_RES, resY: MAX_PANEL_RES };
+  for (const key of Object.keys(limits) as (keyof PanelSize)[]) {
+    const value = entry[key];
+    if (value === undefined) continue;
+    const whole = key === 'resX' || key === 'resY';
+    if (typeof value === 'number' && value > 0 && value <= limits[key] && (!whole || Number.isInteger(value))) {
+      size[key] = value;
+    } else reset.push(key);
+  }
+  return Object.keys(size).length > 0 ? size : undefined;
+}
+
 /**
  * Entries without the maximum power are kept: they are listed, but cannot be chosen. An error says why, to follow
  * the name of the file ("panels.json was not imported: it is ...").
@@ -206,7 +240,8 @@ export function parsePresets(text: string, newId: IdFactory): PresetFileResult {
     const name = uniquePresetName(readString(entry.name, ''), presets.map((p) => p.name));
     const id = typeof entry.id === 'string' && entry.id !== '' && !ids.has(entry.id) ? entry.id : newId();
     ids.add(id);
-    presets.push({ id, name, power });
+    const size = readPanelSize(entry, reset);
+    presets.push(size ? { id, name, power, size } : { id, name, power });
     if (reset.length > 0) warnings.push(`Preset "${name}": invalid ${reset.join(', ')} reset to default.`);
   }
   const over = Math.max(0, raw.presets.length - MAX_PRESETS);

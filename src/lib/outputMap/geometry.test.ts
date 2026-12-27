@@ -124,7 +124,8 @@ describe('what the stage shows of a slice', () => {
     const map = rotatedMap();
     const [left, right] = findPlacedSlices(map, SCREENS, ['r', 'l']);
     expect(getSliceDetails(left!)).toEqual(['800 x 1000 at 0, 0', 'at 0, 0']);
-    expect(getSliceDetails(right!)).toEqual(['rotated 90 clockwise']);
+    expect(getSliceDetails(right!)).toEqual(['1000 x 800, rotated 90', 'rotated 90']);
+    expect(getSliceDetails(left!, false)).toEqual(['800 x 1000']);
     expect(right!.output.name).toBe('OUT 3');
   });
 });

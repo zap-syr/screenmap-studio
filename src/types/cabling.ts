@@ -74,9 +74,17 @@ export interface PanelPower {
   weightKg: number | null;
   connectorA: number;           // Rating of the panel's mains connector
   powerFactor: number;
-  makerChain230: number | null; // Maker's panels per chain at 220 to 240 V
-  makerChain120: number | null; // Maker's panels per chain at 100 to 127 V
+  makerChain230: number | null; // Manufacturer's panels per chain at 220 to 240 V
+  makerChain120: number | null; // Manufacturer's panels per chain at 100 to 127 V
   source: string;               // Free text, printed
+}
+
+/** Size and resolution of one panel, as far as they are known. */
+export interface PanelSize {
+  widthMm?: number;
+  heightMm?: number;
+  resX?: number;
+  resY?: number;
 }
 
 /** A preset of the user, kept outside the project. */
@@ -84,6 +92,7 @@ export interface PanelPowerPreset {
   id: string;
   name: string;
   power: Omit<PanelPower, 'preset'>;
+  size?: PanelSize; // Absent in presets of older versions
 }
 
 export interface SupplySetup {

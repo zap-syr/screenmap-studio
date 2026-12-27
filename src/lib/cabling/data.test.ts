@@ -145,7 +145,7 @@ describe('board 8, several units', () => {
     expect(findings.find((f) => f.kind === 'unconnected')?.panels).toEqual(two.screens[0]!.unconnected);
     expect(two.screens[0]!.unconnected).toHaveLength(200);
     expect(formatNoPorts('MAIN', missing, true)).toBe(
-      'MAIN needs 40 ports, units A and B give 20 with backup. 200 panels are in chains without a port.',
+      'MAIN needs 40 ports, units A and B give 20 with backup.',
     );
     expect(getUnitsNeeded([MAIN], routed([MAIN], { ...MX40, units: 2 })) - 2).toBe(2);
   });
@@ -307,7 +307,7 @@ describe('when a screen gets no port', () => {
     const missing = checkData(b, result).find((f) => f.kind === 'no-ports')!;
     expect(missing).toMatchObject({ reason: 'ports', needed: 4, available: 0, shared: true });
     expect(formatNoPorts('B', missing, true)).toBe(
-      'B needs 4 ports, unit A has 0 left for it with backup. 40 panels are in chains without a port.',
+      'B needs 4 ports, unit A has 0 left for it with backup.',
     );
   });
 
@@ -318,7 +318,7 @@ describe('when a screen gets no port', () => {
     const missing = checkData(screen, result).find((f) => f.kind === 'no-ports')!;
     expect(missing).toMatchObject({ reason: 'pixels', totalPx: 1_000_000 });
     expect(formatNoPorts('C', missing, false)).toMatch(
-      /^C needs 10 ports\. Unit A has ports left but not the pixels: one unit carries 1,000,000 px\. 80 panels are in chains without a port\.$/,
+      /^C needs 10 ports\. Unit A has ports left but not the pixels: one unit carries 1,000,000 px\.$/,
     );
   });
 });

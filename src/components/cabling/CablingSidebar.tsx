@@ -1,12 +1,14 @@
 import { useSidebarScroll } from '../../hooks/useSidebarScroll';
 import { downloadCablingPng, getCablingExportPlan } from '../../lib/cabling/exportCabling';
 import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
+import { loadPdfSettings } from '../../services/pdfSettings';
 import { useUnits } from '../../store/appSettingsStore';
 import { cablingExports } from '../../store/cablingExportStore';
 import { usePanelPresets } from '../../store/panelPresetStore';
 import { useCablingUi } from '../../store/useCablingUi';
 import { usePatterns } from '../../store/usePatterns';
-import { viewStore } from '../../store/viewStore';
+import { useProject } from '../../store/useProject';
+import { managePanelPresets } from '../../store/viewStore';
 import ExportFooter from '../ExportFooter';
 import SectionedSidebar from '../SectionedSidebar';
 import CablingScreenList from './CablingScreenList';
@@ -18,12 +20,11 @@ import RoutingSection from './RoutingSection';
 import SupplySection from './SupplySection';
 import { useCablingViewProps } from './useCablingViewProps';
 
-const managePresets = () => viewStore.setSettingsOpen(true, 'cabling');
-
 /** The list of screens, then the sections of Data or of Power, over the export button. */
 export default function CablingSidebar() {
   const view = useCablingViewProps();
   const units = useUnits();
+  const { projectName } = useProject();
   const presets = usePanelPresets();
   const { selectPattern: onSelectScreen } = usePatterns();
   const { getScroll, setScroll } = useCablingUi();
@@ -36,8 +37,11 @@ export default function CablingSidebar() {
 
   const exportPlans = () => {
     if (targets.length === 0) return;
+    // The title block of the PDF export, with today's date
+    const { metadata } = loadPdfSettings(projectName);
+    const meta = { ...metadata, projectName: projectName || metadata.projectName };
     const save = (onProgress?: (done: number, total: number) => void) =>
-      downloadCablingPng(patterns, cabling, targets, ui.mode, ui.side, units, onProgress);
+      downloadCablingPng(patterns, cabling, targets, ui.mode, ui.side, units, meta, onProgress);
     if (targets.length === 1) {
       void cablingExports.run(
         'single',
@@ -67,7 +71,7 @@ export default function CablingSidebar() {
           { key: 'ports', node: <PortsSection {...props} /> },
         ]
       : [
-          { key: 'panel', node: <PanelPowerSection {...props} onManagePresets={managePresets} /> },
+          { key: 'panel', node: <PanelPowerSection {...props} onManagePresets={managePanelPresets} /> },
           { key: 'supply', node: <SupplySection {...props} /> },
           { key: 'routing', node: <RoutingSection {...props} /> },
           { key: 'circuits', node: <CircuitsSection {...props} /> },

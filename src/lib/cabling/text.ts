@@ -122,7 +122,7 @@ export function formatGroupedCircuitOverload(
 ): string {
   const over =
     reason === 'maker' && maxPanels !== null
-      ? `${formatCount(panels, 'panel')} each, at most ${maxPanels} by the maker's figure.`
+      ? `${formatCount(panels, 'panel')} each, at most ${maxPanels} by the manufacturer's figure.`
       : 'above the limit.';
   return `${over} ${moveEach(excess, 'circuit')}`;
 }
@@ -237,8 +237,8 @@ export function formatPanelSummary({ preset, maxW }: PanelPower): string {
 /** "Up to 13 panels, limited by breaker 16 A, 80%" */
 export function formatLimit(limit: CircuitLimit, supply: SupplySetup): string {
   const upTo = `Up to ${formatCount(limit.panels, 'panel')}`;
-  if (limit.by === 'maker') return `${upTo}, limited by the maker's figure`;
-  if (limit.by === 'maker-chosen') return `${upTo}, the maker's figure`;
+  if (limit.by === 'maker') return `${upTo}, limited by the manufacturer's figure`;
+  if (limit.by === 'maker-chosen') return `${upTo}, the manufacturer's figure`;
   return `${upTo}, limited by ${limit.by} ${formatDecimal(limit.ratingA)} A, ${formatDecimal(supply.loadPercent)}%`;
 }
 
@@ -247,7 +247,7 @@ export function formatCalculatedNote(maxW: number, limit: CircuitLimit): string 
   return `${formatDecimal(maxW)} W max. The ${limit.part} alone would allow ${limit.calculated}.`;
 }
 
-export const formatUseMaker = (figure: number) => `Use the maker's figure, ${figure}`;
+export const formatUseMaker = (figure: number) => `Use the manufacturer's figure, ${figure}`;
 
 export function formatMakerChosen(
   w: { wattsPerPanel: number; amps: number; part: SupplyPart; ratingA: number; aboveRating: boolean; calculated: number },
@@ -288,14 +288,58 @@ export function formatCircuitOverload(
   const { reason, excess, panels, maxPanels } = finding;
   const over =
     reason === 'maker' && maxPanels !== null
-      ? `${circuit} has ${formatCount(panels, 'panel')} of at most ${maxPanels}, the maker's figure.`
+      ? `${circuit} has ${formatCount(panels, 'panel')} of at most ${maxPanels}, the manufacturer's figure.`
       : `${circuit} is above the limit.`;
   return `${over} Move ${formatCount(excess, 'panel')} to another circuit.`;
 }
 
+/** "2 circuits are above the limit: C1 by 3 panels, C2 by 2." */
+export function formatAllOverloads(
+  what: 'port' | 'circuit',
+  chains: readonly { name: string; excess: number }[],
+): string {
+  const over = chains
+    .map(({ name, excess }, i) => `${name} by ${i === 0 ? formatCount(excess, 'panel') : excess}`)
+    .join(', ');
+  return `${chains.length} ${what}s are above the limit: ${over}.`;
+}
+
+/** Over, and no port for what would be moved; with the most units there are there is only advice left. */
+export function formatNoPortToFix(names: readonly string[], unit: string | null, canAdd: boolean): string {
+  const over = names.length === 1 ? `${names[0]} is over.` : `${names.length} ports are over.`;
+  if (!canAdd) return `${over} Remove a chain or change the controller.`;
+  return `${over} No port is free${unit ? ` on unit ${unit}` : ''}.`;
+}
+
+export const PANEL_OVER_CIRCUIT_FIX_TEXT =
+  'One panel draws more than a circuit allows. Check the panel figures or the breaker.';
+export const PANEL_OVER_PORT_FIX_TEXT =
+  'One panel has more pixels than a port carries. Check the controller or the port limit.';
+
+/** "Up to 650,000 px per port"; Brompton also limits the panels. */
+export function formatPortLimit(portPx: number, maxPanels: number | null): string {
+  const panels = maxPanels === null ? '' : ` and ${formatCount(maxPanels, 'panel')}`;
+  return `Up to ${formatInt(portPx)} px${panels} per port`;
+}
+
+/** "C2 split: 3 panels moved to C3", the words of the Undo toast after "Fix". */
+export function formatSplit(
+  what: 'port' | 'circuit',
+  split: readonly string[],
+  moved: number,
+  added: readonly string[],
+): string {
+  const who = split.length === 1 ? `${split[0]} split` : `${split.length} ${what}s split`;
+  return `${who}: ${formatCount(moved, 'panel')} moved to ${joinList(added)}`;
+}
+
+export const formatRouted = (what: 'port' | 'circuit', panels: number, chains: number) =>
+  `Routed ${formatCount(panels, 'panel')} on ${chains === 1 ? `a new ${what}` : `new ${what}s`}`;
+
 /**
- * "MAIN needs 40 ports, units A and B give 20 with backup. 200 panels are in chains without a port." When other
- * screens hold ports the number left for this one is named, and when the pixels run out, the limit of a unit.
+ * "MAIN needs 40 ports, units A and B give 20 with backup." When other screens hold ports the number left for
+ * this one is named, and when the pixels run out, the limit of a unit. The panels that are left without a port are
+ * counted by the status bar.
  */
 export function formatNoPorts(
   screenName: string,
@@ -306,26 +350,24 @@ export function formatNoPorts(
     shared: boolean;
     totalPx: number | null;
     units: number;
-    panels: number;
   },
   backup: boolean,
 ): string {
-  const { reason, needed, available, shared, totalPx, units, panels } = finding;
+  const { reason, needed, available, shared, totalPx, units } = finding;
   const letters = formatUnitLetters(Array.from({ length: units }, (_, i) => i + 1));
   const one = units === 1;
   const who = one ? 'unit A' : `units ${letters}`;
   const needs = `${screenName} needs ${formatCount(needed, 'port')}`;
-  const loose = `${formatCount(panels, 'panel')} ${panels === 1 ? 'is' : 'are'} in chains without a port.`;
   if (reason === 'pixels') {
     const Who = who[0]!.toUpperCase() + who.slice(1);
     return (
       `${needs}. ${Who} ${one ? 'has' : 'have'} ports left but not the pixels: ` +
-      `one unit carries ${formatInt(totalPx ?? 0)} px. ${loose}`
+      `one unit carries ${formatInt(totalPx ?? 0)} px.`
     );
   }
   const spare = backup ? ' with backup' : '';
-  if (shared) return `${needs}, ${who} ${one ? 'has' : 'have'} ${available} left for it${spare}. ${loose}`;
-  return `${needs}, ${who} ${one ? 'gives' : 'give'} ${available}${spare}. ${loose}`;
+  if (shared) return `${needs}, ${who} ${one ? 'has' : 'have'} ${available} left for it${spare}.`;
+  return `${needs}, ${who} ${one ? 'gives' : 'give'} ${available}${spare}.`;
 }
 
 /** A port as a plan or a refused move names it, "B-P15" or "B11" for a backup port. */
@@ -436,6 +478,10 @@ export function formatUnitOverload(finding: {
 /** The chips of the status bar are short, so that a narrow bar keeps their text. */
 export const formatUnconnected = (panels: number) => `${panels} not connected`;
 
+/** The same as a sentence, in the message over the table. */
+export const formatFreePanels = (panels: number) =>
+  `${formatCount(panels, 'panel')} ${panels === 1 ? 'is' : 'are'} not connected.`;
+
 export const formatGapJumpers = (count: number) => formatCount(count, 'jumper');
 
 // The captions under the stage; `short` is for the one line of a low stage. A zoom hint follows the pills in one
@@ -467,13 +513,13 @@ export const ZOOM_FOR_CIRCUITS_CAPTION: Caption = {
 };
 export const GAPS_CAPTION: Caption = {
   full:
-    'Dashed: the jumper crosses removed panels. The figure is the distance between panel centers, ' +
+    'Dashed: the jumper passes panels without feeding them. The figure is the distance between panel centers, ' +
     'the cable must be longer.',
-  short: 'Dashed: over a gap',
+  short: 'Dashed: passes panels',
 };
 export const GAPS_ZOOM_CAPTION: Caption = {
-  full: 'Dashed: the jumper crosses removed panels. Zoom in to read the jumper lengths.',
-  short: 'Dashed: over a gap, zoom in for lengths',
+  full: 'Dashed: the jumper passes panels without feeding them. Zoom in to read the jumper lengths.',
+  short: 'Dashed: passes panels, zoom in for lengths',
 };
 export const EDGE_NUMBERS_CAPTION: Caption = {
   full: 'Cells under 40 px show column and row numbers on the edges instead of panel labels.',
@@ -550,7 +596,7 @@ export function formatDrawingLegend(
     ...(shown.chains ? [marks, 'Arrows show the direction.'] : []),
     ...(shown.loose ? ['# and long dashes: a chain without a port.'] : []),
     ...(shown.over ? ['OVER: above the limit.'] : []),
-    ...(shown.gaps ? ['Dotted: over removed panels.'] : []),
+    ...(shown.gaps ? ['Dotted: a jumper passes panels without feeding them.'] : []),
     ...(shown.unconnected ? ['Gray dashed panels: not connected.'] : []),
     ...(shown.elsewhere ? ['Gray panels: listed on another page.'] : []),
   ].join(' ');
@@ -635,7 +681,7 @@ export function formatPanelAssumptions(panel: PanelPower, units: Units): string 
 
 /** "13 panels per circuit, set by the breaker." */
 export function formatLimitAssumption(limit: CircuitLimit): string {
-  const by = limit.by === 'maker' || limit.by === 'maker-chosen' ? "maker's figure" : limit.by;
+  const by = limit.by === 'maker' || limit.by === 'maker-chosen' ? "manufacturer's figure" : limit.by;
   return `${formatCount(limit.panels, 'panel')} per circuit, set by the ${by}.`;
 }
 

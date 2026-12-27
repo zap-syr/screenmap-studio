@@ -1,5 +1,5 @@
 // Checks of an output map and the state of every screen (pure). Checks report, they never change the map.
-import type { OutputMap, OutputSlice } from '../../types/outputMap';
+import type { OutputMap, OutputSlice, PanelSpan } from '../../types/outputMap';
 import type { PatternConfig } from '../../types/pattern';
 import { formatCount, joinList } from '../names';
 import { countPanels, getCoverage, getMaskBounds, getScreenSlices, selectPanels, type Coverage } from './coverage';
@@ -95,6 +95,32 @@ function panelText(name: string, mask: Uint8Array, coverage: Coverage, where: st
   const what = describePanels(mask, coverage);
   if (!what) return `${name}: ${panels} ${countPanels(mask) === 1 ? 'is' : 'are'} ${where}`;
   return `${name}: ${what.text} ${what.singular ? 'is' : 'are'} ${where} (${panels})`;
+}
+
+/**
+ * What another region of a slice does to its screen, for the hint while an edge is dragged: "column 8 goes to no
+ * slice". Null when every panel stays as it is.
+ */
+export function getRegionText(map: OutputMap, pattern: PatternConfig, sliceId: string, span: PanelSpan): string | null {
+  const slices = getScreenSlices(map, pattern.id);
+  const before = getCoverage(pattern, slices);
+  const after = getCoverage(
+    pattern,
+    slices.map((s) => (s.id === sliceId ? { ...s, ...span } : s)),
+  );
+  const parts: string[] = [];
+  const add = (test: (was: number, is: number) => boolean, one: string, many: string) => {
+    const mask = before.existing.map((exists, i) => (exists && test(before.counts[i]!, after.counts[i]!) ? 1 : 0));
+    if (!mask.includes(1)) return;
+    const what = describePanels(mask, before);
+    const text = what?.text ?? formatCount(countPanels(mask), 'panel');
+    const singular = what ? what.singular : countPanels(mask) === 1;
+    parts.push(`${text} ${singular ? one : many}`);
+  };
+  add((was, is) => was > 0 && is === 0, 'goes to no slice', 'go to no slice');
+  add((was, is) => was <= 1 && is > 1, 'will be in two slices', 'will be in two slices');
+  add((was, is) => was === 0 && is > 0, 'comes back to the slice', 'come back to the slice');
+  return parts.length > 0 ? parts.join(', ') : null;
 }
 
 /** Errors of one output: slices that leave it and slices that lie on each other. */

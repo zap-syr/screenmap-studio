@@ -7,6 +7,7 @@ import {
   lastEnabledIndex,
   moveEnabledBy,
   nextEnabledIndex,
+  stepInGrids,
 } from './listNav';
 
 const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({
@@ -15,6 +16,31 @@ const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altK
   metaKey: false,
   altKey: false,
   ...mods,
+});
+
+describe('arrows over the grids of several units', () => {
+  const two = { grids: 2, count: 10, columns: 10 };
+  const lines = { grids: 2, count: 6, columns: 4 };
+
+  it('goes up and down in the same column from unit to unit and stops at the ends', () => {
+    expect(stepInGrids('ArrowDown', 3, two)).toBe(13);
+    expect(stepInGrids('ArrowUp', 13, two)).toBe(3);
+    expect(stepInGrids('ArrowUp', 3, two)).toBe(3);
+    expect(stepInGrids('ArrowDown', 13, two)).toBe(13);
+  });
+
+  it('stops at the last port of a shorter line', () => {
+    // Two lines of 4 and 2 cells in each grid
+    expect(stepInGrids('ArrowDown', 3, lines)).toBe(5);
+    expect(stepInGrids('ArrowDown', 5, lines)).toBe(7);
+    expect(stepInGrids('ArrowUp', 9, lines)).toBe(5);
+  });
+
+  it('goes along the cells with Left and Right, and leaves other keys alone', () => {
+    expect(stepInGrids('ArrowRight', 9, two)).toBe(10);
+    expect(stepInGrids('ArrowLeft', 0, two)).toBe(0);
+    expect(stepInGrids('Enter', 0, two)).toBeNull();
+  });
 });
 
 describe('enabled index navigation', () => {

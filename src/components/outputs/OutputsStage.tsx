@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { flushSync } from 'react-dom';
@@ -13,13 +23,15 @@ import { useLogoImagesVersion } from '../../hooks/useLogoImagesVersion';
 import { useMapAnalysis } from '../../hooks/useMapAnalysis';
 import { useViewportCommands } from '../../hooks/useViewportCommands';
 import { useWheelGestures } from '../../hooks/useWheelGestures';
+import { getSelectionBounds } from '../../lib/canvasCalc';
 import { getUnplacedMembers, layoutGroupRow } from '../../lib/canvasLibrary';
 import { GROUP_DRAG_TYPE, PATTERN_DRAG_TYPE } from '../../lib/dnd';
 import { isModalOpen, isTextEntry, isTextInput, leaveField } from '../../lib/domFocus';
 import { sequentialIds, randomId } from '../../lib/id';
 import { formatCount, joinList } from '../../lib/names';
-import { getCompleteScreensText, type OutputCheck } from '../../lib/outputMap/checks';
+import { getCompleteScreensText, getRegionText, type OutputCheck } from '../../lib/outputMap/checks';
 import { getCoverage, getScreenSlices } from '../../lib/outputMap/coverage';
+import { getKeyStep } from '../../lib/numberInput';
 import { NUDGE_BIG_PX, NUDGE_PX, getDefaultSplit, getSplitRange, type Split, type SplitAxis } from '../../lib/outputMap/edit';
 import {
   MAX_MAP_SLICES,
@@ -31,16 +43,20 @@ import {
   findPlacedSlices,
   getOutsideRects,
   getOverlapRects,
+  getPlacedSlice,
   getPlacedSlices,
   getScreenLabel,
   getSliceDetails,
   getSliceLabel,
+  getSliceTitle,
   getSpanRect,
   rotateSubRect,
   type PlacedSlice,
+  type Side,
 } from '../../lib/outputMap/geometry';
 import { getDropFrame, toOutputPoint, toStageRect, type OutputFrame } from '../../lib/outputMap/layout';
 import { autoPlace, getUnplacedSpans } from '../../lib/outputMap/place';
+import { getLineStep, isColumnEdge, moveEdge, withRegion } from '../../lib/outputMap/region';
 import { getDropPosition, snapSlicePosition } from '../../lib/outputMap/snap';
 import { applyOutputGesture } from '../../lib/outputMap/view';
 import { setPanCursor } from '../../lib/panCursor';
@@ -52,11 +68,14 @@ import { useOutputsUi } from '../../store/useOutputsUi';
 import { usePatterns } from '../../store/usePatterns';
 import { useProject } from '../../store/useProject';
 import type { Rect } from '../../types/canvas';
-import type { MediaOutput } from '../../types/outputMap';
+import type { MediaOutput, PanelSpan } from '../../types/outputMap';
 import Button from '../ui/Button';
 import Menu from '../ui/Menu';
+import ObjectBar, { type FieldStatus } from '../ui/ObjectBar';
+import { isInObjectBar } from '../ui/objectBarDom';
 import { isMacPlatform } from '../ui/textHelpers';
 import Tooltip from '../ui/Tooltip';
+import { NARROW_STAGE } from '../viewport/stageWidth';
 import ViewportStatusBar, { type StatusNotice } from '../viewport/ViewportStatusBar';
 import ZoomToolbar from '../viewport/ZoomToolbar';
 import { OUTPUTS_SHORTCUTS } from '../viewport/shortcutRows';
@@ -64,8 +83,10 @@ import ChecksPanel from './ChecksPanel';
 import FrameHeader from './FrameHeader';
 import OutputForm, { AddOutputsForm } from './OutputForm';
 import { createHatch } from './hatch';
+import RegionHandles from './RegionHandles';
+import { SliceBar, SplitBar } from './SliceBar';
+import { getLabelLayout } from './sliceLabelLayout';
 import { Hatch, SliceLabel, SliceShape } from './SliceNodes';
-import SplitPopover from './SplitPopover';
 import StagePopover from './StagePopover';
 import { SNAP_SCREEN_PX, getDragState, type DragSource, type DragState } from './stageDrag';
 import { useOutputView } from './useOutputView';
@@ -80,10 +101,24 @@ const GUIDE_LABEL_ROOM = 48;
 /** What a frame header that reaches past its frame leaves free before the next one. */
 const HEADER_CLEARANCE = 4;
 
+/** A region handle being dragged. */
+interface RegionSource {
+  placed: PlacedSlice;
+  /** The side of the slice in the output, and the edge of the screen that stands there. */
+  side: Side;
+  edge: Side;
+}
+
 /** Pointer gesture in progress on the stage. */
 type Gesture =
   | { kind: 'pan'; x: number; y: number }
-  | { kind: 'slice'; source: DragSource; x: number; y: number; moved: boolean; state: DragState | null };
+  | { kind: 'slice'; source: DragSource; x: number; y: number; moved: boolean; state: DragState | null }
+  | { kind: 'region'; source: RegionSource; x: number; y: number; moved: boolean; span: PanelSpan | null };
+
+/** Room the stage buttons and the zoom toolbar take, which the bar of the selection keeps off. */
+const ADD_BUTTON = { x: 16, y: 12, width: 130, height: 28 };
+const AUTO_PLACE_WIDTH = 100;
+const ZOOM_TOOLBAR = { width: 230, height: 36, bottom: 12 };
 
 type Popover = { kind: 'add' } | { kind: 'edit'; outputId: string };
 
@@ -111,6 +146,7 @@ export default function OutputsStage() {
     moveSlices,
     rotate,
     removeSlices,
+    setRegion,
     split: splitSlice,
     acceptGrid,
     select,
@@ -139,11 +175,15 @@ export default function OutputsStage() {
   const [checksOpen, setChecksOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [splitDraft, setSplitDraft] = useState<{ request: object; split: Split | null } | null>(null);
+  // The region a handle drag is at; nothing is stored before the release
+  const [regionDrag, setRegionDrag] = useState<{ id: string; span: PanelSpan | null } | null>(null);
+  const [fieldStatus, setFieldStatus] = useState<FieldStatus | null>(null);
+  // A slice is held by the button that pressed it
+  const [pressed, setPressed] = useState(false);
   const gestureRef = useRef<Gesture | null>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
   const addButtonRef = useRef<HTMLButtonElement | null>(null);
   const editAnchorRef = useRef<HTMLElement | null>(null);
-  const splitAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const placed = useMemo(
     () => new Map(outputs.map((o) => [o.id, getPlacedSlices(o, patterns)])),
@@ -182,16 +222,47 @@ export default function OutputsStage() {
     const range = split && getSplitRange(splitTarget.span, split.axis);
     split = split && range ? { axis: split.axis, after: Math.min(range.max, Math.max(range.min, split.after)) } : null;
   }
+  // The split is part of the bar of its slice, so it goes with the selection
+  const splitLost = splitRequest !== null && (!split || selected.length !== 1 || !selectedSet.has(splitRequest.sliceId));
   useEffect(() => {
-    if (splitRequest && !split) closeSplit();
-  }, [splitRequest, split, closeSplit]);
-  // A popover does not come back after a view switch
+    if (splitLost) closeSplit();
+  }, [splitLost, closeSplit]);
+  // It does not come back after a view switch
   useEffect(() => closeSplit, [closeSplit]);
+  const splitting = splitRequest !== null && !splitLost;
 
   const applySplit = () => {
     if (splitTarget && split) splitSlice(splitTarget.slice.id, split);
     closeSplit();
   };
+
+  /** Enter, Escape and the arrows of an open split, from its bar or with the focus on the stage. */
+  const onSplitKey = (e: ReactKeyboardEvent | KeyboardEvent) => {
+    if (!splitting || !splitTarget || !split || !splitRequest || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeSplit();
+    } else if (e.key === 'Enter') {
+      // Enter on a button presses it; on the chosen direction there is nothing to press, so it splits
+      const { target } = e;
+      if (e.repeat || (target instanceof HTMLButtonElement && target.ariaPressed !== 'true')) return;
+      e.preventDefault();
+      applySplit();
+    } else if (e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      const range = getSplitRange(splitTarget.span, split.axis);
+      const way = getLineStep(e.key, split.axis, splitTarget.slice.rotation);
+      // An arrow along the line counts as in a number field
+      const delta = way !== 0 ? way * (e.shiftKey ? NUDGE_BIG_PX : 1) : (getKeyStep(e) ?? 0);
+      if (!range || delta === 0) return;
+      const after = Math.min(range.max, Math.max(range.min, split.after + delta));
+      setSplitDraft({ request: splitRequest, split: { axis: split.axis, after } });
+    }
+  };
+  const splitKeyRef = useRef(onSplitKey);
+  useLayoutEffect(() => {
+    splitKeyRef.current = onSplitKey;
+  });
 
   // ---- Notices and popovers ----
   useEffect(() => {
@@ -256,9 +327,9 @@ export default function OutputsStage() {
   });
 
   // Latest values for the window-level pointer listeners
-  const latest = useRef({ stageLayout, outputs, placed, update, moveSlice, moveSlices });
+  const latest = useRef({ stageLayout, outputs, placed, update, moveSlice, moveSlices, setRegion });
   useLayoutEffect(() => {
-    latest.current = { stageLayout, outputs, placed, update, moveSlice, moveSlices };
+    latest.current = { stageLayout, outputs, placed, update, moveSlice, moveSlices, setRegion };
   });
 
   /** Ends the gesture; `commit` stores where the slices were dropped. */
@@ -266,8 +337,17 @@ export default function OutputsStage() {
     const gesture = gestureRef.current;
     if (!gesture) return;
     gestureRef.current = null;
+    setPressed(false);
     if (gesture.kind === 'pan') {
       setPanCursor(false);
+      return;
+    }
+    if (gesture.kind === 'region') {
+      setRegionDrag(null);
+      if (!gesture.moved) return;
+      // One action, so the whole drag is one step of the history
+      if (commit && gesture.span) latest.current.setRegion(gesture.source.placed.slice.id, gesture.span);
+      endGesture();
       return;
     }
     setDrag(null);
@@ -311,6 +391,17 @@ export default function OutputsStage() {
         g.moved = true;
         beginGesture();
       }
+      if (g.kind === 'region') {
+        const { placed: held, side, edge } = g.source;
+        const { pattern, slice } = held;
+        const dx = e.clientX - g.x;
+        const dy = e.clientY - g.y;
+        const outward = { left: -dx, right: dx, top: -dy, bottom: dy }[side];
+        const panel = isColumnEdge(edge) ? pattern.panelResX : pattern.panelResY;
+        g.span = moveEdge(slice, pattern, edge, Math.round(outward / (panel * latest.current.stageLayout.scale)));
+        setRegionDrag({ id: slice.id, span: g.span });
+        return;
+      }
       const { stageLayout: at, outputs: list, placed: slices } = latest.current;
       g.state = getDragState(g.source, pointer, at, list, slices, isSnapping(appSettings.getState().snapping, e.altKey));
       setDrag(g.state);
@@ -346,12 +437,18 @@ export default function OutputsStage() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isModalOpen()) return;
       // Nothing else happens in the middle of a drag
-      if (gestureRef.current?.kind === 'slice' && gestureRef.current.moved) {
+      if (gestureRef.current && gestureRef.current.kind !== 'pan' && gestureRef.current.moved) {
         e.preventDefault();
         if (e.key === 'Escape') endPointerGesture(false);
         return;
       }
       if (isTextInput(e.target)) return;
+
+      // An open split takes Enter, Escape and the arrows
+      if (splitRequest && (e.key === 'Escape' || e.key === 'Enter' || e.key.startsWith('Arrow'))) {
+        splitKeyRef.current(e);
+        return;
+      }
 
       if (matchesModShortcut(e, 'a', isMacPlatform())) {
         e.preventDefault();
@@ -389,7 +486,7 @@ export default function OutputsStage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedSliceIds, selectAll, select, removeSlices, rotate, moveSlices, endPointerGesture]);
+  }, [selectedSliceIds, selectAll, select, removeSlices, rotate, moveSlices, endPointerGesture, splitRequest]);
 
   useWheelGestures(containerRef, (gesture, pointer) => {
     // A slice is held: it must not slide away under the pointer
@@ -434,6 +531,8 @@ export default function OutputsStage() {
         start,
       },
     };
+    // The bar comes on release, so that it never lands under the pointer
+    setPressed(true);
   };
 
   const openMenu = (e: KonvaEventObject<PointerEvent>, sliceId: string) => {
@@ -448,9 +547,29 @@ export default function OutputsStage() {
    * A press on the stage first ends an open field edit: Konva acts on mousedown, before the browser blurs the
    * field (see InteractiveCanvas).
    */
-  const endFieldEdit = () => {
+  const endFieldEdit = (e: ReactMouseEvent) => {
+    // A press in the bar of the selection is part of the edit
+    if (isInObjectBar(e.target)) return;
     const field = document.activeElement;
     if (field instanceof HTMLElement && isTextEntry(field)) flushSync(() => leaveField(field));
+  };
+
+  // ---- Region handles ----
+  const startRegionDrag = (placedSlice: PlacedSlice) => (side: Side, edge: Side, e: ReactMouseEvent) => {
+    if (gestureRef.current) return;
+    gestureRef.current = {
+      kind: 'region',
+      source: { placed: placedSlice, side, edge },
+      x: e.clientX,
+      y: e.clientY,
+      moved: false,
+      span: null,
+    };
+  };
+  const stepRegion = (placedSlice: PlacedSlice) => (edge: Side, steps: number, repeat: boolean) => {
+    const span = moveEdge(placedSlice.slice, placedSlice.pattern, edge, steps);
+    // A held key is one step of the history
+    if (span) runHeld(repeat, () => setRegion(placedSlice.slice.id, span));
   };
 
   // ---- Drop from the screens list ----
@@ -517,6 +636,15 @@ export default function OutputsStage() {
       let current = original;
       let at = output;
       let stageRect: Rect | null = null;
+      // What the slice gives up while a region handle is dragged, in stage px
+      let left: Rect[] = [];
+      if (regionDrag?.id === id && regionDrag.span) {
+        current = getPlacedSlice(withRegion(original.slice, original.pattern, regionDrag.span), original.pattern) ?? original;
+        const { x, y } = current.rect;
+        left = getOutsideRects({ ...original.rect, x: original.rect.x - x, y: original.rect.y - y }, current.rect).map(
+          (r) => toStageRect(frame, scale, { ...r, x: r.x + x, y: r.y + y }),
+        );
+      }
       if (drag && dragged.has(id)) {
         if (drag.ids.length > 1) {
           current = { ...original, rect: { ...original.rect, x: original.rect.x + drag.dx, y: original.rect.y + drag.dy } };
@@ -541,10 +669,51 @@ export default function OutputsStage() {
         /** Dragged where no output is, so it is in none for now. */
         loose: stageRect !== null,
         outside,
+        left,
         showTop: current.slice.rotation !== 0 || turned,
       };
     });
   });
+
+  // ---- The bar of the selection ----
+  const selectedItems = items.filter((item) => selectedSet.has(item.id));
+  const single = selectedItems.length === 1 ? selectedItems[0] : undefined;
+  const barTarget = getSelectionBounds(selectedItems.map((item) => item.rect));
+  const barHidden = pressed || drag !== null || regionDrag !== null;
+  const selectedOutputs = new Set(selectedItems.map((item) => item.output.id));
+  const barOwn = stageLayout.frames.filter((f) => selectedOutputs.has(f.outputId)).map((f) => f.header);
+  const barAvoid: Rect[] = [
+    ...stageLayout.frames.filter((f) => !selectedOutputs.has(f.outputId)).map((f) => f.header),
+    ...items.filter((item) => !selectedSet.has(item.id)).map((item) => item.rect),
+    ADD_BUTTON,
+    { ...ADD_BUTTON, x: size.width - 16 - AUTO_PLACE_WIDTH, width: AUTO_PLACE_WIDTH },
+    {
+      x: (size.width - ZOOM_TOOLBAR.width) / 2,
+      y: size.height - ZOOM_TOOLBAR.bottom - ZOOM_TOOLBAR.height,
+      width: ZOOM_TOOLBAR.width,
+      height: ZOOM_TOOLBAR.height,
+    },
+  ];
+
+  /** The bar shows the position of a selected slice, so its label leaves it out. */
+  const detailsOf = (item: (typeof items)[number]) =>
+    getSliceDetails(item.current, !selectedSet.has(item.id) || drag !== null);
+  // What the label of the selected slice has no room for stands in the status bar
+  let unlabelled: string | null = null;
+  if (single && !drag) {
+    const { span, pattern, rect, slice } = single.current;
+    const details = detailsOf(single);
+    const layout = getLabelLayout(
+      single.rect,
+      getSliceLabel(span, pattern),
+      details,
+      single.showTop ? slice.rotation : undefined,
+    );
+    if (!layout?.wholeName || layout.line !== details[0]) {
+      const turned = slice.rotation !== 0 ? `, rotated ${slice.rotation}` : '';
+      unlabelled = `${getSliceTitle(span, pattern)}: ${rect.width} x ${rect.height} px${turned}`;
+    }
+  }
   const resting = items.filter((item) => !dragged.has(item.id));
   const moving = items.filter((item) => dragged.has(item.id));
   // Where slices of one output lie on each other, also in the middle of a drag
@@ -614,10 +783,14 @@ export default function OutputsStage() {
   const metrics: string[] = [];
   if (activeMap) {
     metrics.push(formatCount(sliceCount, 'slice'));
-    if (sliceCount > 0) {
+    // In a narrow window the facts about several selected slices give their room to the hint
+    const short = size.width < NARROW_STAGE && selected.length > 1;
+    if (sliceCount > 0 && !short) {
       const screens = [...new Set(selected.map((s) => s.pattern))];
       metrics.push((screens.length > 0 && getCompleteScreensText(activeMap, screens)) || 'pixel for pixel, 1:1');
     }
+    if (selected.length > 1) metrics.push(`${selected.length} selected`);
+    if (unlabelled && !short) metrics.push(unlabelled);
   }
   const toggleChecks = () => setChecksOpen((open) => !open);
   const chip = (level: 'error' | 'warning' | 'note'): StatusNotice[] => {
@@ -633,20 +806,34 @@ export default function OutputsStage() {
   // The output a drag is over, of a slice or of a row from the screens list
   const targetName = outputs.find((o) => o.id === targetId)?.name;
   let hint: string | undefined;
-  if (drag) {
+  let hintTone: 'warning' | 'error' | undefined;
+  if (regionDrag) {
+    const item = items.find((i) => i.id === regionDrag.id);
+    const change =
+      activeMap && item && regionDrag.span
+        ? getRegionText(activeMap, item.current.pattern, regionDrag.id, regionDrag.span)
+        : null;
+    hint = change ? `Release: ${change}. Esc cancels.` : 'Drag to whole columns or rows. Esc cancels.';
+  } else if (drag) {
     if (!drag.target) hint = 'Release outside an output to cancel.';
     // At 0, 0 with a guide: snapped there, not just put there with snapping off
     else if (drag.x === 0 && drag.y === 0 && drag.ids.length === 1 && drag.vertical.length > 0) {
       hint = `Release to place. It snaps to the corner of ${targetName}.`;
     } else hint = `Release to place in ${targetName}.`;
   } else if (targetName !== undefined) hint = `Release to place in ${targetName}.`;
-  else if (split) hint = 'Enter splits, Esc cancels.';
-  else if (checksShown) hint = 'Click a check to select its slice';
+  else if (fieldStatus && !barHidden) {
+    hint = fieldStatus.text;
+    if (fieldStatus.tone !== 'info') hintTone = fieldStatus.tone;
+  } else if (splitting && split) {
+    hint = `${split.axis === 'column' ? 'Left / Right' : 'Up / Down'} move the line. Enter splits, Esc cancels.`;
+  } else if (checksShown) hint = 'Click a check to select its slice';
   else if (notice) hint = notice;
-  else if (selectedSliceIds.length > 0) {
-    hint = `Alt ${snapping ? 'disables snapping' : 'turns snapping on'}. Arrows move by 1 px.`;
+  else if (selected.length > 1) hint = `Arrows move ${selected.length === 2 ? 'both' : 'them'}. R rotates, Del removes.`;
+  else if (selected.length === 1) {
+    hint = `Alt ${snapping ? 'disables snapping' : 'turns snapping on'}. Enter: type X and Y.`;
+  } else if (hasOutputs) {
+    hint = sliceCount > 0 ? 'Click a slice to edit it, or drag a screen into an output.' : 'Drag a screen into an output';
   }
-  else if (hasOutputs) hint = 'Drag a screen into an output';
 
   const selectCheck = (check: OutputCheck) => {
     const [sliceId] = check.sliceIds;
@@ -760,6 +947,19 @@ export default function OutputsStage() {
               </Layer>
               <Layer>{resting.map((item) => shape(item))}</Layer>
               <Layer listening={false}>
+                {items.map((item) =>
+                  item.left.map((part, i) => (
+                    <KonvaRect
+                      key={`left-${item.id}-${i}`}
+                      {...part}
+                      fillPatternImage={hatch}
+                      opacity={0.6}
+                      stroke={colors.outline}
+                      strokeWidth={1}
+                      dash={[4, 3]}
+                    />
+                  )),
+                )}
                 {moving.map((item) => (
                   <KonvaRect
                     key={`origin-${item.id}`}
@@ -779,7 +979,7 @@ export default function OutputsStage() {
                       key={`label-${item.id}`}
                       rect={item.rect}
                       name={getSliceLabel(item.current.span, item.current.pattern)}
-                      details={getSliceDetails(item.current)}
+                      details={detailsOf(item)}
                       mark={item.showTop ? item.current.slice.rotation : undefined}
                       colors={colors}
                     />
@@ -883,12 +1083,44 @@ export default function OutputsStage() {
             );
           })}
 
-          {splitItem && preview && (
-            <div
-              ref={splitAnchorRef}
-              aria-hidden
-              className="pointer-events-none absolute"
-              style={{ left: splitItem.rect.x, top: splitItem.rect.y, width: splitItem.rect.width, height: splitItem.rect.height }}
+          {barTarget && (
+            // Keyed by the selection: nothing held for one carries over to another. The region handles beside it
+            // are keyed by the same slice, so each key names its element
+            <ObjectBar
+              key={`bar ${selectedSliceIds.join(' ')}`}
+              label={selectedItems.length === 1 ? 'Selected slice' : 'Selected slices'}
+              target={barTarget}
+              view={size}
+              own={barOwn}
+              avoid={barAvoid}
+              hidden={barHidden}
+              viewKey={`${view.x} ${view.y} ${view.scale}`}
+              keyboardEntry={!splitting}
+            >
+              {splitting && split && splitTarget && splitRequest ? (
+                <SplitBar
+                  placed={splitTarget}
+                  split={split}
+                  onAxis={(axis) =>
+                    setSplitDraft({ request: splitRequest, split: getDefaultSplit(splitTarget.output, splitTarget, axis) })
+                  }
+                  onAfter={(after) => setSplitDraft({ request: splitRequest, split: { axis: split.axis, after } })}
+                  onApply={applySplit}
+                  onClose={closeSplit}
+                  onKey={onSplitKey}
+                />
+              ) : (
+                <SliceBar selected={selected} onStatus={setFieldStatus} />
+              )}
+            </ObjectBar>
+          )}
+          {single && !splitting && !drag && !pressed && (
+            <RegionHandles
+              key={`region ${single.current.slice.id}`}
+              placed={single.current}
+              rect={single.rect}
+              onDragStart={startRegionDrag(single.original)}
+              onStep={stepRegion(single.original)}
             />
           )}
 
@@ -952,20 +1184,6 @@ export default function OutputsStage() {
           </StagePopover>
         )}
 
-        {split && splitTarget && splitRequest && (
-          <SplitPopover
-            anchorRef={splitAnchorRef}
-            placed={splitTarget}
-            split={split}
-            onAxis={(axis) =>
-              setSplitDraft({ request: splitRequest, split: getDefaultSplit(splitTarget.output, splitTarget, axis) })
-            }
-            onAfter={(after) => setSplitDraft({ request: splitRequest, split: { axis: split.axis, after } })}
-            onApply={applySplit}
-            onClose={closeSplit}
-          />
-        )}
-
         {checksShown && activeMap && (
           <ChecksPanel
             mapName={activeMap.name || 'Untitled'}
@@ -1005,6 +1223,7 @@ export default function OutputsStage() {
         metrics={metrics}
         notices={[...chip('error'), ...chip('warning'), ...chip('note')]}
         hint={hint}
+        hintTone={hintTone}
         shortcutsTitle="Outputs shortcuts"
         shortcuts={OUTPUTS_SHORTCUTS}
       />

@@ -142,7 +142,10 @@ interface TableData {
 // Bold black, not red: it has to stand out in a print without colors too
 const OVER: RowStyle = { bold: true };
 
-function dataTable({ state }: CablingPagePlan, section: PrintSection): TableData {
+export function dataTable(
+  { state }: Pick<CablingPagePlan, 'state'>,
+  section: Pick<PrintSection, 'chains'>,
+): TableData {
   const rows: string[][] = [];
   const styles: (RowStyle | undefined)[] = [];
   for (const i of section.chains) {
@@ -163,7 +166,10 @@ function dataTable({ state }: CablingPagePlan, section: PrintSection): TableData
   return { head: DATA_HEAD, widths: DATA_WIDTHS, rows, styles, what: 'ports' };
 }
 
-function powerTable({ state, cabling }: CablingPagePlan, section: PrintSection): TableData {
+export function powerTable(
+  { state, cabling }: Pick<CablingPagePlan, 'state' | 'cabling'>,
+  section: Pick<PrintSection, 'chains'>,
+): TableData {
   const names = getPhaseNames(cabling.supply);
   const rows: string[][] = [];
   const styles: (RowStyle | undefined)[] = [];
@@ -208,7 +214,7 @@ function describeArea(panels: readonly PanelKey[], screen: PatternConfig): [labe
   return ['Panels on this unit', `${own} of ${countActivePanels(screen)}`];
 }
 
-function dataStats(plan: CablingPagePlan, section: PrintSection): [string, string][] {
+export function dataStats(plan: CablingPagePlan, section: PrintSection): [string, string][] {
   const { state, cabling } = plan;
   const { screen } = state;
   const setup = cabling.controller;
@@ -258,7 +264,7 @@ function dataStats(plan: CablingPagePlan, section: PrintSection): [string, strin
   ];
 }
 
-function powerStats({ state, unitSystem }: CablingPagePlan): [string, string][] {
+export function powerStats({ state, unitSystem }: CablingPagePlan): [string, string][] {
   const { totals, phases } = state.powerResult;
   if (!totals) return [['Loads', 'no result']];
   const current: [string, string] = phases
@@ -274,13 +280,13 @@ function powerStats({ state, unitSystem }: CablingPagePlan): [string, string][] 
   ];
 }
 
-/** The jumpers that cross removed panels, by length. */
+/** The jumpers that pass panels without feeding them, by length. */
 function gapSentence(plan: CablingPagePlan, section: PrintSection): string {
   const { screen } = plan.state;
   const lengths = new Map<string, number>();
   for (const i of section.chains) {
     for (const jumper of findJumpers(plan.state.chains[i]!.panels, screen)) {
-      if (!jumper.crossesGap) continue;
+      if (!jumper.passes) continue;
       const length = formatJumperLength(jumper.lengthMm, plan.unitSystem);
       lengths.set(length, (lengths.get(length) ?? 0) + 1);
     }
@@ -289,8 +295,8 @@ function gapSentence(plan: CablingPagePlan, section: PrintSection): string {
   if (total === 0) return '';
   // The count first: `4' 11" x 3` would read as a size
   const listed = [...lengths].map(([length, n]) => (n === 1 ? length : `${n} x ${length}`)).join(', ');
-  const cross = total === 1 ? '1 jumper crosses' : `${total} jumpers cross`;
-  return ` ${cross} removed panels (${listed} between panel centers), so those cables must be longer.`;
+  const pass = total === 1 ? '1 jumper passes' : `${total} jumpers pass`;
+  return ` ${pass} panels without feeding them (${listed} between panel centers), so those cables must be longer.`;
 }
 
 /** What the marks of these drawings mean and from where they are seen. */
@@ -312,7 +318,7 @@ function drawingNote(plan: CablingPagePlan, section: PrintSection, drawings: rea
 }
 
 /** An error, the loose panels or a warning: what a first page says before the rest, and what it stands for. */
-interface Alert extends Note, Pick<PrintMessage, 'count' | 'names' | 'body'> {
+export interface Alert extends Note, Pick<PrintMessage, 'count' | 'names' | 'body'> {
   kind: 'errors' | 'loose' | 'warnings';
 }
 
@@ -320,7 +326,7 @@ interface Alert extends Note, Pick<PrintMessage, 'count' | 'names' | 'body'> {
  * What must be read before a cable is plugged, in this order: errors, the panels that nothing feeds and warnings.
  * They stand on the first page of a section, under the drawing.
  */
-function alertNotes(
+export function alertNotes(
   messages: ScreenCablingState['messages'],
   loose: Note | null,
   extra: readonly Note[],
@@ -339,7 +345,7 @@ function alertNotes(
 }
 
 /** The panels that nothing feeds, the first of them by name. */
-function looseList(unconnected: readonly PanelKey[]): Note {
+export function looseList(unconnected: readonly PanelKey[]): Note {
   const listed = unconnected.slice(0, MAX_LISTED_PANELS).join('  ');
   const more = unconnected.length - MAX_LISTED_PANELS;
   const text =
@@ -359,7 +365,7 @@ function hiddenNotes(images: readonly (RenderedImage | undefined)[]): Note[] {
 const unverifiedNotes = (texts: readonly string[]): Note[] =>
   texts.length > 0 ? [{ lead: 'Not confirmed:', text: texts.join(' ') }] : [];
 
-function dataNotes(plan: CablingPagePlan, section: PrintSection): Note[] {
+export function dataNotes(plan: CablingPagePlan, section: PrintSection): Note[] {
   const { state, cabling } = plan;
   const { capacity, problem, units, unverified } = state.data.result;
   const chains = section.chains.map((i) => state.chains[i]!);
@@ -387,7 +393,7 @@ function dataNotes(plan: CablingPagePlan, section: PrintSection): Note[] {
   ];
 }
 
-function powerNotes(plan: CablingPagePlan, section: PrintSection): Note[] {
+export function powerNotes(plan: CablingPagePlan, section: PrintSection): Note[] {
   const { state, cabling } = plan;
   const { supply } = cabling;
   const { limit, problem } = state.powerResult;
@@ -420,7 +426,7 @@ function powerNotes(plan: CablingPagePlan, section: PrintSection): Note[] {
 }
 
 /** One item for every line of the notes; a long note wraps beside its lead. */
-function wrapNotes(measure: Measure, notes: readonly Note[]): Note[] {
+export function wrapNotes(measure: Measure, notes: readonly Note[]): Note[] {
   return notes.flatMap(({ lead, text, color, bold }) => {
     const indent = lead ? measure(`${lead} `, NOTICE_SIZE, true) : 0;
     return wrapText(measure, text, AREA.w - indent, NOTICE_SIZE, bold ?? false).map(
@@ -430,15 +436,16 @@ function wrapNotes(measure: Measure, notes: readonly Note[]): Note[] {
 }
 
 /** The boxed planning notice at the bottom of every power page. */
-function noticeBox(measure: Measure): { items: PageItem[]; height: number } {
-  const lines = wrapText(measure, PRINT_NOTICE, AREA.w - 16, NOTICE_SIZE, false);
+export function noticeBox(measure: Measure, bold = false): { items: PageItem[]; height: number } {
+  const lines = wrapText(measure, PRINT_NOTICE, AREA.w - 16, NOTICE_SIZE, bold);
   const height = lines.length * NOTICE_LINE + 10;
   const y = BOTTOM - height;
   return {
     height,
     items: [
       { kind: 'rect', box: { x: AREA.x, y, w: AREA.w, h: height }, stroke: COLORS.frame, lineWidth: 0.8 },
-      ...lines.flatMap((line, i) => textItem(measure, AREA.x + 8, y + 14 + i * NOTICE_LINE, line, NOTICE_SIZE)),
+      ...lines.flatMap((line, i) =>
+        textItem(measure, AREA.x + 8, y + 14 + i * NOTICE_LINE, line, NOTICE_SIZE, { bold })),
     ],
   };
 }
@@ -475,7 +482,7 @@ function pictureItems(pictures: readonly Picture[], y: number, maxHeight: number
 }
 
 /** A grouped alert with as many of its names as one line takes. */
-function cutNames(measure: Measure, alert: Alert): Alert {
+export function cutNames(measure: Measure, alert: Alert): Alert {
   const { names, body } = alert;
   if (!names || wrapNotes(measure, [alert]).length === 1) return alert;
   for (let shown = names.length - 1; ; shown--) {

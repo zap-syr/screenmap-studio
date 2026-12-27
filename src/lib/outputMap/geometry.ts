@@ -170,10 +170,13 @@ export function getOverlapRects(rects: readonly Rect[]): Rect[] {
 }
 
 /** What the second line of a slice label says, the longest first; a narrow slice takes a shorter one. */
-export function getSliceDetails({ slice, rect }: PlacedSlice): string[] {
-  if (slice.rotation !== 0) return [`rotated ${slice.rotation} clockwise`];
+export function getSliceDetails({ slice, rect }: PlacedSlice, position = true): string[] {
+  const size = `${rect.width} x ${rect.height}`;
+  if (slice.rotation !== 0) return [`${size}, rotated ${slice.rotation}`, `rotated ${slice.rotation}`];
+  // The bar of a selected slice has the position, so the label leaves it out
+  if (!position) return [size];
   const at = `at ${rect.x}, ${rect.y}`;
-  return [`${rect.width} x ${rect.height} ${at}`, at];
+  return [`${size} ${at}`, at];
 }
 
 /** The topmost slice under a point given in output pixels. */

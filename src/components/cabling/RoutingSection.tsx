@@ -4,6 +4,7 @@ import { createRouteSettings } from '../../lib/cabling/defaults';
 import { formatRouteSummary, formatScreenMove, getUnitLetter } from '../../lib/cabling/text';
 import { MAX_UNITS } from '../../lib/cabling/validate';
 import type { RouteSettings } from '../../types/cabling';
+import Button from '../ui/Button';
 import SegmentedControl from '../ui/SegmentedControl';
 import Select from '../ui/Select';
 import Switch from '../ui/Switch';
@@ -54,7 +55,7 @@ const CORNERS = (
 /** How "Auto route" runs the chains of the screen, and for data the unit it starts on. */
 export default function RoutingSection(props: CablingViewProps) {
   const { patterns, cabling, dispatch, ui, onUiChange } = props;
-  const { screen, own, edited, data, dataResult } = getScreenView(props);
+  const { screen, own, edited, data, dataResult, powerResult, unconnected } = getScreenView(props);
   const isData = ui.mode === 'data';
   const settings = (isData ? own.data : own.power)?.settings ?? createRouteSettings();
   const change = (patch: Partial<RouteSettings>) =>
@@ -160,13 +161,22 @@ export default function RoutingSection(props: CablingViewProps) {
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2">
-        <Switch checked={settings.keepWhole} onChange={(keepWhole) => change({ keepWhole })}>
-          Keep {settings.direction} whole
-        </Switch>
+      <Switch checked={settings.keepWhole} onChange={(keepWhole) => change({ keepWhole })}>
+        Keep {settings.direction} whole
+      </Switch>
+      <div className="grid grid-cols-2 gap-2">
+        {/* The free panels only, by these settings; the chains there are stay */}
+        <Button
+          size="sm"
+          disabled={unconnected.length === 0 || (isData ? !data.result.capacity : !powerResult.limit)}
+          onClick={() => dispatch({ type: 'cabling/routeRest', mode: ui.mode, id: screen.id })}
+        >
+          Route the rest
+        </Button>
         <AutoRouteButton
           screenName={screen.screenName}
           edited={edited}
+          className="w-full"
           onRoute={() => dispatch({ type: 'cabling/autoRoute', mode: ui.mode, id: screen.id })}
         />
       </div>

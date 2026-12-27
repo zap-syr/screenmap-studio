@@ -6,7 +6,7 @@ import { isStrayKey, judgeMouse, NO_PRESS } from '../../lib/strayInput';
 interface DialogProps {
   title: string;
   /** The text under the title. */
-  description: ReactNode;
+  description?: ReactNode;
   /** A picture to the left of the title and the text. */
   image?: ReactNode;
   /** Esc. */
@@ -20,6 +20,11 @@ interface DialogProps {
    * as they are and hands the focus back when it closes.
    */
   onTop?: boolean;
+  /**
+   * For a window with a layout of its own: the classes of its panel. The children are all of it then; `title` is
+   * only its accessible name. A field with `data-dialog-enter` leaves Enter to `onEnter`.
+   */
+  frame?: string;
   children: ReactNode;
 }
 
@@ -37,6 +42,7 @@ export default function Dialog({
   onEnter,
   initialFocusRef,
   onTop = false,
+  frame,
   children,
 }: DialogProps) {
   const titleId = useId();
@@ -66,6 +72,8 @@ export default function Dialog({
         return;
       }
       if (e.key !== 'Escape' && e.key !== 'Enter' && e.key !== 'Tab') return;
+      // An open list or menu of the dialog has these keys for itself
+      if (e.target instanceof Element && e.target.closest('[aria-expanded="true"], [role="menu"]')) return;
       // What lies under the dialog must not act on these
       e.stopPropagation();
       const { onCancel, onEnter } = handlers.current;
@@ -76,7 +84,8 @@ export default function Dialog({
         onCancel();
       } else if (e.key === 'Enter') {
         // A focused button or field keeps its own Enter
-        if (e.target instanceof Element && e.target.closest('button, a[href], input, textarea, select')) return;
+        const own = 'button, a[href], input:not([data-dialog-enter]), textarea, select';
+        if (e.target instanceof Element && e.target.closest(own)) return;
         if (!onEnter) return;
         e.preventDefault();
         onEnter();
@@ -116,18 +125,23 @@ export default function Dialog({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
-        className="app-no-drag flex w-full max-w-md flex-col gap-4 rounded-panel border border-popover bg-panel p-5 shadow-popover outline-none"
+        aria-label={frame ? title : undefined}
+        aria-labelledby={frame ? undefined : titleId}
+        className={`app-no-drag flex flex-col rounded-panel border border-popover bg-panel shadow-popover outline-none ${
+          frame ?? 'w-full max-w-md gap-4 p-5'
+        }`}
       >
-        <div className={image ? 'flex items-start gap-4' : undefined}>
-          {image}
-          <div>
-            <h2 id={titleId} className="text-title font-semibold text-fg">
-              {title}
-            </h2>
-            <p className="mt-1 break-words text-body text-fg-muted">{description}</p>
+        {!frame && (
+          <div className={image ? 'flex items-start gap-4' : undefined}>
+            {image}
+            <div>
+              <h2 id={titleId} className="text-title font-semibold text-fg">
+                {title}
+              </h2>
+              <p className="mt-1 break-words text-body text-fg-muted">{description}</p>
+            </div>
           </div>
-        </div>
+        )}
         {children}
       </div>
     </div>

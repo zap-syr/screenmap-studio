@@ -38,6 +38,32 @@ export function moveEnabledBy(disabled: readonly boolean[], from: number, direct
   return current;
 }
 
+/**
+ * Arrows over equal grids standing one under the other (the ports of each unit), cells counted through all of
+ * them. Up and Down stay in the column, also from one grid to the next, and stop at the last cell of a shorter
+ * line; Left and Right go on along the cells. Null for another key.
+ */
+export function stepInGrids(
+  key: string,
+  at: number,
+  { grids, count, columns }: { grids: number; count: number; columns: number },
+): number | null {
+  const total = grids * count;
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    return Math.min(total - 1, Math.max(0, at + (key === 'ArrowLeft' ? -1 : 1)));
+  }
+  if (key !== 'ArrowUp' && key !== 'ArrowDown') return null;
+  const grid = Math.floor(at / count);
+  const own = at - grid * count;
+  const column = own % columns;
+  const line = Math.floor(own / columns);
+  const lines = Math.ceil(count / columns);
+  // The line in one long column of lines
+  const to = grid * lines + line + (key === 'ArrowUp' ? -1 : 1);
+  if (to < 0 || to >= grids * lines) return at;
+  return Math.floor(to / lines) * count + Math.min(count - 1, (to % lines) * columns + column);
+}
+
 /** Typeahead buffer lifetime (ms). */
 export const TYPEAHEAD_TIMEOUT_MS = 500;
 

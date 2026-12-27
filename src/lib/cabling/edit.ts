@@ -94,6 +94,11 @@ export function deleteChain<C extends Chain>(chains: readonly C[], index: number
   return chains.filter((_, i) => i !== index);
 }
 
+/** The chain fed from its other end. Port, circuit number and phase stay with it. */
+export function reverseChain<C extends Chain>(chains: readonly C[], index: number): C[] {
+  return chains.map((chain, i) => (i === index ? { ...chain, panels: [...chain.panels].reverse() } : chain));
+}
+
 /** Keeps the first `length` panels of a chain, the rest is left unconnected. */
 export function shortenChain<C extends Chain>(chains: readonly C[], index: number, length: number): C[] {
   if (length <= 0) return deleteChain(chains, index);

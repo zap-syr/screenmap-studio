@@ -343,8 +343,9 @@ export function assignData(
     let unconnected: PanelKey[] = [];
     // Automatic chains hold every present panel, so there is nothing to look for while each has a port
     const complete = !plan.edited && !screenProblem && chains.every((chain) => chain.port);
-    if (plan.routed && capacity && !complete) {
-      unconnected = getUnfedPanels(plan.grid, chains.filter((chain) => chain.port));
+    // A plan by hand marks the free panels also without a capacity; its chains then all feed theirs
+    if (plan.routed && (plan.edited || (capacity && !complete))) {
+      unconnected = getUnfedPanels(plan.grid, capacity ? chains.filter((chain) => chain.port) : chains);
     }
 
     let startProblem: DataScreenResult['startProblem'] = null;

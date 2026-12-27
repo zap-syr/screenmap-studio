@@ -9,7 +9,8 @@ import { balanceProject, LINE_NAMES, resolvePower, type PowerResult } from './po
 import { CENTER, columns, MAIN, makeScreen, MX40, routed, RUBY } from './testScreens';
 import { formatNearLimit, formatPortsChanged } from './text';
 import {
-  getDataMessages, getEmptyStage, getPowerChains, getPowerChip, getPowerMessages, getPowerMetrics, getStageNotices,
+  getDataMessages, getEmptyStage, getNextDataChain, getNextPowerChain, getPowerChains, getPowerMessages,
+  getPowerMetrics, getStageHint, getStageNotices,
 } from './view';
 
 describe('the message of an empty stage', () => {
@@ -22,6 +23,60 @@ describe('the message of an empty stage', () => {
 
   it('is gone once there is a chain', () => {
     expect(getEmptyStage('data', { problem: null }, null, 1)).toBeNull();
+  });
+
+  it('says how to wire by hand where the next chain is known', () => {
+    const card = getEmptyStage('data', { problem: null }, null, 0, 'P1')!;
+    expect(card.title).toBe('Wire this screen by hand');
+    expect(card.text).toBe('Click a panel: it becomes the start of P1.');
+    expect(card.lines).toHaveLength(2);
+  });
+});
+
+describe('the hint of the status bar', () => {
+  const state = {
+    drawing: false, note: null, offered: false, picked: null, manual: true, ready: true, next: 'P2',
+    mode: 'data' as const,
+  };
+  const hint = (patch: Partial<Parameters<typeof getStageHint>[0]>) => getStageHint({ ...state, ...patch });
+
+  it('follows the state of the stage', () => {
+    expect(hint({})).toBe('Click a panel to start, or drag across panels.');
+    expect(hint({ offered: true })).toBe('Arrows route. Enter keeps it, Esc drops it.');
+    expect(hint({ manual: false })).toBe('Click or drag a panel to change it by hand.');
+    expect(hint({ drawing: true, offered: true })).toBe('Release to keep. Drag back to take panels off.');
+    expect(hint({ ready: false })).toBe('');
+  });
+
+  it('speaks of the picked chain', () => {
+    const picked = { name: 'P1', over: false, full: false };
+    expect(hint({ picked })).toBe('Arrows extend. Shift jumps. Enter: next port.');
+    expect(hint({ picked, mode: 'power' })).toBe('Arrows extend. Shift jumps. Enter: next circuit.');
+    expect(hint({ picked: { ...picked, full: true } })).toBe('P1 is full. Enter starts P2.');
+    expect(hint({ picked: { ...picked, over: true, full: true } })).toBe('P1 is over. Arrow back removes a panel.');
+  });
+});
+
+describe('the next chain', () => {
+  const units = [{ unit: 1, freePorts: [1, 2], px: 0, totalPx: null }] as unknown as Parameters<
+    typeof getNextDataChain
+  >[0]['units'];
+
+  it('is the first free port in its color, or the chosen circuit', () => {
+    expect(getNextDataChain({ units }, { chains: [], startUnit: null }, null)).toMatchObject({
+      label: 'P1', color: 0, port: { unit: 1, port: 1 },
+    });
+    expect(getNextPowerChain({ chains: [] }, {})).toMatchObject({ label: 'C1', circuit: 1, phase: null });
+    expect(getNextPowerChain({ chains: [] }, { circuit: 7, phase: 2 })).toMatchObject({
+      label: 'C7', color: 6, phase: 2,
+    });
+  });
+
+  it('says that there is no port left', () => {
+    const none = [{ unit: 1, freePorts: [], px: 0, totalPx: null }] as unknown as typeof units;
+    expect(getNextDataChain({ units: none }, { chains: [], startUnit: null }, null)).toMatchObject({
+      label: null, port: null,
+    });
   });
 });
 
@@ -57,7 +112,8 @@ describe('the chips of the status bar', () => {
     setup.screens[CENTER.id] = { ...own, data: { ...own.data!, edited: true, chains } };
     const cabling = resolveDataCabling([CENTER], setup);
     const messages = getDataMessages(CENTER, cabling, checkData(CENTER, cabling), true);
-    expect(messages.map((m) => m.text).join(' ')).toContain('36 panels are in chains without a port.');
+    // The sum is said once, by the chip; the message keeps to the ports
+    expect(messages.map((m) => m.text).join(' ')).toContain('CENTER needs 16 ports, unit A gives 10 with backup.');
     expect(getStageNotices(checkData(CENTER, cabling), messages).map((n) => n.text)).toEqual([
       '1 error',
       '48 not connected',
@@ -84,7 +140,6 @@ describe('the names of circuits and lines', () => {
   it('names a circuit between two lines by the pair, and the currents by their lines', () => {
     const { supply, result, project } = on(208, 4);
     expect(getPowerChains(result, supply)[0]!.label).toBe('C1 L1-L2');
-    expect(getPowerChip(result, 0, supply)).toMatch(/^C1 L1-L2: 4 panels, /);
     // One circuit between L1 and L2 loads these two lines and leaves the third one free
     const [l1, l2, l3] = project.phases!.amps;
     expect(l1).toBeGreaterThan(0);

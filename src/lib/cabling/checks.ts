@@ -104,14 +104,11 @@ function checkPanels(
     }
   }
   const jumpers: (Jumper & { chain: number })[] = [];
-  // No gap to cross on a screen without removed panels
-  if (screen.removedPanels.length > 0) {
-    chains.forEach((chain, i) => {
-      for (const jumper of findJumpers(chain.panels, screen, mask)) {
-        if (jumper.crossesGap) jumpers.push({ ...jumper, chain: i });
-      }
-    });
-  }
+  chains.forEach((chain, i) => {
+    for (const jumper of findJumpers(chain.panels, screen)) {
+      if (jumper.passes) jumpers.push({ ...jumper, chain: i });
+    }
+  });
   const findings: Finding[] = [];
   if (twice.size > 0) findings.push({ kind: 'duplicate', panels: [...twice] });
   if (gone.size > 0) findings.push({ kind: 'removed-panel', panels: [...gone] });
@@ -176,8 +173,7 @@ export function checkData(screen: PatternConfig, cabling: DataCabling): Finding[
   }
 
   // All that nothing feeds: panels in no chain and those of a chain without a port
-  const loose = cabling.capacity ? result.unconnected : [];
-  return [...findings, ...checkPanels(screen, result.chains, loose, result.edited)];
+  return [...findings, ...checkPanels(screen, result.chains, result.unconnected, result.edited)];
 }
 
 function checkMakerChoice(result: PowerResult, cabling: ScreenCabling, supply: SupplySetup): Finding[] {

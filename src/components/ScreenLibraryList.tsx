@@ -127,7 +127,7 @@ interface ScreenLibraryListProps {
 /**
  * "Project screens" library of the Canvas and Outputs views: the screens of the project (groups from the Screens
  * list, read-only structure) with Add buttons and HTML5 drag onto the stage. Fills the height between the list
- * above and the Selection section and scrolls on its own.
+ * above and the export footer and scrolls on its own.
  */
 export default function ScreenLibraryList({
   placed,

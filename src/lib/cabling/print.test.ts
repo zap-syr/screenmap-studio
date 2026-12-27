@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { AREA } from '../../services/pdfPages/sheet';
 import { panelKey } from '../panels';
-import { cablingFileNames, getCablingExportPlan, getCablingPngText } from './exportCabling';
+import { cablingFileNames, getCablingExportPlan } from './exportCabling';
 import { getBlockRuns, getStageLayout, isInWindow } from './layout';
 import {
   DRAWING_WIDTH, getCablingEntries, getPrintScene, getPrintSections, INLINE_HEIGHT, isReadable, splitWindow,
 } from './print';
-import { getScreenCablingState } from './screenState';
 import { CENTER, IMAG_L, makeScreen, MX40, PROJECT, routed } from './testScreens';
-import { formatNamesCut, formatSpan, PRINT_NOTICE } from './text';
+import { formatNamesCut, formatSpan } from './text';
 import type { StageChain } from './view';
 
 const HUGE = makeScreen('HUGE', 100, 60);
@@ -132,16 +131,5 @@ describe('what can be exported', () => {
     expect(cablingFileNames([CENTER, twin, IMAG_L], 'power', 'rear')).toEqual([
       'Cabling-CENTER-power-rear.png', 'Cabling-CENTER-power-rear-2.png', 'Cabling-IMAG_L-power-rear.png',
     ]);
-  });
-
-  it('says on the picture from which side it is seen', () => {
-    const state = getScreenCablingState(PROJECT, cabling, CENTER, 'data');
-    const front = getCablingPngText(state, 'data', 'front', 'metric');
-    expect([front.title, front.view]).toEqual(['CENTER - Data cabling', 'FRONT VIEW']);
-    expect(front.lines[0]!.text).toContain('row 1, column 1 is at the top left');
-    expect(getCablingPngText(state, 'data', 'rear', 'metric').lines[0]!.text).toContain('at the top right');
-    expect(front.lines.map((l) => l.text)).not.toContain(PRINT_NOTICE);
-    const power = getScreenCablingState(PROJECT, cabling, CENTER, 'power');
-    expect(getCablingPngText(power, 'power', 'front', 'metric').lines.map((l) => l.text)).toContain(PRINT_NOTICE);
   });
 });

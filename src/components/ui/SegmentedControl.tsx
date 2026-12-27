@@ -30,6 +30,8 @@ interface SegmentedControlProps<T extends string> {
   equalWidth?: boolean;
   /** Stretch to the container, every segment as wide as its label asks for; as high as a normal control. */
   natural?: boolean;
+  /** Exactly as high as a field beside it, in both densities (in compact the segments are then 24 px). */
+  field?: boolean;
   /** "radio" (default) for option toggles, "tab" for switching views. */
   semantics?: 'radio' | 'tab';
   'aria-label'?: string;
@@ -58,6 +60,7 @@ export default function SegmentedControl<T extends string>({
   fullWidth = false,
   equalWidth = false,
   natural = false,
+  field = false,
   semantics = 'radio',
   className = '',
   ...aria
@@ -142,12 +145,12 @@ export default function SegmentedControl<T extends string>({
       aria-label={aria['aria-label']}
       aria-labelledby={aria['aria-labelledby']}
       onKeyDown={onKeyDown}
-      className={`relative ${layout} items-stretch gap-0.5 rounded-full border border-line bg-field p-[3px] ${SIZE_CLASS[size]} ${className}`}
+      className={`relative ${layout} items-stretch gap-0.5 rounded-full border border-line bg-field ${field ? 'h-control p-px' : 'p-[3px]'} ${SIZE_CLASS[size]} ${className}`}
     >
       {thumb && (
         <span
           aria-hidden
-          className={`pointer-events-none absolute inset-y-[3px] left-0 rounded-full bg-segment-thumb shadow-segment-thumb ${
+          className={`pointer-events-none absolute ${field ? 'inset-y-px' : 'inset-y-[3px]'} left-0 rounded-full bg-segment-thumb shadow-segment-thumb ${
             animate ? 'transition-[translate,width] duration-(--dur-2) ease-(--ease-out)' : ''
           }`}
           style={{ width: thumb.width, translate: `${thumb.x}px 0` }}

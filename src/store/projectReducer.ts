@@ -1,6 +1,7 @@
 import { getItemRects, getNextItemPosition } from '../lib/canvasCalc';
 import { nextCopyName } from '../lib/copyName';
-import type { CablingSetup, ScreenCabling } from '../types/cabling';
+import type { CablingSetup, PanelPowerPreset, ScreenCabling } from '../types/cabling';
+import { describeCablingEdit } from '../lib/cabling/fix';
 import {
   appendCabling,
   cablingReducer,
@@ -152,6 +153,17 @@ export type HistoryAction =
 /** Removes screens of the screens list; `listSelection` is the selection there, for the undo. */
 export type ScreenRemoveAction = { type: 'screens/remove'; ids: readonly string[]; listSelection?: ListSelection };
 
+/** Size and resolution of one panel as a screen holds them. */
+export type ScreenPanel = Partial<Pick<PatternConfig, 'panelResX' | 'panelResY' | 'physicalWidthMm' | 'physicalHeightMm'>>;
+
+/** A panel chosen for screens: its power figures and, with `panel`, its size too, in one step. */
+export type ScreenPanelAction = {
+  type: 'screens/usePanel';
+  ids: readonly string[];
+  preset: PanelPowerPreset;
+  panel?: ScreenPanel;
+};
+
 export type CanvasAction =
   /** With `autoName` the reducer names it "Canvas N" (first free N). */
   | { type: 'canvas/add'; canvas: CanvasProject; autoName?: boolean }
@@ -237,6 +249,7 @@ export type SurfaceRemoveAction = { type: 'surfaces/remove'; ids: readonly strin
 export type ProjectAction = (
   | Exclude<PatternsAction, { type: 'remove' }>
   | ScreenRemoveAction
+  | ScreenPanelAction
   | CanvasAction
   | ScreenListAction
   | ProjectIoAction
@@ -389,7 +402,10 @@ function syncScreens(
 
   let from = base.cabling;
   let added: Record<string, ScreenCabling> = {};
-  if (action.type === 'project/append') {
+  if (action.type === 'screens/usePanel') {
+    // The power figures of the panel are part of the same step
+    from = next.cabling;
+  } else if (action.type === 'project/append') {
     ({ setup: from, added } = appendCabling(from, action.cabling, isAsCreated(state)));
   } else if (action.type === 'duplicate') {
     const source = from.screens[action.sourceId];
@@ -402,18 +418,53 @@ function syncScreens(
 const isCablingAction = (action: ProjectAction): action is CablingAction & ProjectAction =>
   action.type.startsWith('cabling/');
 
-/** A deleted chain or routing is offered back, as every other deletion is. */
+/**
+ * A deleted chain or routing is offered back, as every other deletion is, and so are the chains made by "Fix" and
+ * "Route the rest".
+ */
 function applyCabling(state: ProjectState, action: CablingAction): ProjectState {
   const next = cablingReducer(state, action);
-  if (next === state || (action.type !== 'cabling/deleteChain' && action.type !== 'cabling/clear')) return next;
+  if (next === state) return next;
+  if (action.type === 'cabling/fix' || action.type === 'cabling/routeRest') {
+    const text = describeCablingEdit(state.patterns, state.cabling, next.cabling, {
+      mode: action.mode,
+      id: action.id,
+      indices: action.type === 'cabling/fix' ? action.indices : undefined,
+    });
+    return recorded(state, next, (id) => ({ kind: 'wiringEdit', id, text }));
+  }
+  const name = (screenId: string) => state.patterns.find((p) => p.id === screenId)?.screenName ?? '';
+  if (action.type === 'cabling/clearScreens') {
+    const { mode } = action;
+    const cleared = action.ids.filter((id) => state.cabling.screens[id]?.[mode]);
+    const screens = cleared.length > 1 ? cleared.length : undefined;
+    return recorded(state, next, (id) => ({ kind: 'wiring', id, what: mode, name: name(cleared[0]!), screens }));
+  }
+  if (action.type !== 'cabling/deleteChain' && action.type !== 'cabling/clear') return next;
   const what = action.type === 'cabling/clear' ? action.mode : action.mode === 'data' ? 'chain' : 'circuit';
-  const name = state.patterns.find((p) => p.id === action.id)?.screenName ?? '';
-  return recorded(state, next, (id) => ({ kind: 'wiring', id, what, name }));
+  return recorded(state, next, (id) => ({ kind: 'wiring', id, what, name: name(action.id) }));
+}
+
+function takePanel(state: ProjectState, id: string, { preset, panel }: ScreenPanelAction): ProjectState {
+  // With the size a screen changes its panel, so the figures of the former one go also when there is no maximum
+  const next = applyCabling(state, { type: 'cabling/panelPreset', id, preset, withoutMaximum: !!panel });
+  if (!panel) return next;
+  const screen = next.patterns.find((p) => p.id === id);
+  const patch = Object.entries(panel) as [keyof ScreenPanel, number][];
+  if (!screen || patch.every(([key, value]) => screen[key] === value)) return next;
+  const { patterns } = patternsReducer(
+    { patterns: next.patterns, activeId: next.activeId },
+    { type: 'update', id, patch: panel },
+  );
+  return { ...next, patterns };
 }
 
 function applyAction(state: ProjectState, action: Exclude<ProjectAction, HistoryAction>): ProjectState {
   if (isCablingAction(action)) return applyCabling(state, action);
   switch (action.type) {
+    case 'screens/usePanel':
+      return action.ids.reduce((next, id) => takePanel(next, id, action), state);
+
     case 'screens/remove': {
       const next = patternsReducer(
         { patterns: state.patterns, activeId: state.activeId },
@@ -469,6 +520,7 @@ function applyAction(state: ProjectState, action: Exclude<ProjectAction, History
     case 'outputs/moveSlices':
     case 'outputs/setPosition':
     case 'outputs/rotate':
+    case 'outputs/setRegion':
     case 'outputs/split':
     case 'outputs/acceptGrid':
     case 'outputs/select':

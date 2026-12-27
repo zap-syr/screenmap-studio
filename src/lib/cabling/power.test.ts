@@ -50,7 +50,7 @@ describe('limit of a circuit', () => {
   it('takes the figure of the maker when it is lower', () => {
     const limit = getCircuitLimit(ABSEN, supply, false)!;
     expect(limit).toMatchObject({ panels: 14, calculated: 16, by: 'maker' });
-    expect(formatLimit(limit, supply)).toBe("Up to 14 panels, limited by the maker's figure");
+    expect(formatLimit(limit, supply)).toBe("Up to 14 panels, limited by the manufacturer's figure");
     expect(formatCalculatedNote(170, limit)).toBe('170 W max. The breaker alone would allow 16.');
     // Over the maker's figure is red even though the current would allow it
     expect(getCircuitLoad(15, ABSEN, supply, limit)).toMatchObject({ level: 'over', reason: 'maker', excess: 1 });
@@ -309,7 +309,7 @@ describe('the figure of the maker', () => {
     const load = getCircuitLoad(15, ABSEN, supply, getCircuitLimit(ABSEN, supply, false)!);
     expect(formatCircuitFill(load)).toBe('15 of at most 14');
     expect(formatCircuitOverload('C1', { ...load, reason: 'maker' })).toBe(
-      "C1 has 15 panels of at most 14, the maker's figure. Move 1 panel to another circuit.",
+      "C1 has 15 panels of at most 14, the manufacturer's figure. Move 1 panel to another circuit.",
     );
   });
 });

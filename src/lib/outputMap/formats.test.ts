@@ -21,8 +21,10 @@ describe('output formats', () => {
       'Full HD 1920 x 1080',
       'WUXGA 1920 x 1200',
       'UHD 3840 x 2160',
+      'WQUXGA 3840 x 2400',
       'DCI 4K 4096 x 2160',
     ]);
+    expect(getOutputFormat({ width: 3840, height: 2400 })).toBe('wquxga');
     expect(getOutputFormat({ width: 4096, height: 2160 })).toBe('dci4k');
     expect(getOutputFormat({ width: 2560, height: 1600 })).toBe('custom');
   });

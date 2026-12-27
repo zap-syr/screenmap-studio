@@ -145,6 +145,15 @@ describe('output maps: slices', () => {
     expect(s.history.past).toHaveLength(2);
   });
 
+  it('gives a slice another region in one step, the panels that stay unmoved', () => {
+    const s = run(open(), { type: 'outputs/setRegion', sliceId: 'b', span: { col: 25, row: 1, cols: 16, rows: 10 } });
+    const before = find(open(), 'b');
+    expect(find(s, 'b')).toMatchObject({ col: 25, cols: 16, x: before.x + 4 * MAIN.panelResX, y: before.y });
+    expect(s.history.past).toHaveLength(1);
+    expect(undo(s).outputMaps).toEqual([overviewMap()]);
+    expect(run(open(), { type: 'outputs/setRegion', sliceId: 'b', span: before }).history.past).toHaveLength(0);
+  });
+
   it('rotates, removes and takes a screen off the map', () => {
     let s = run(open(), { type: 'outputs/rotate', sliceIds: ['l', 'r'] });
     expect([find(s, 'l').rotation, find(s, 'r').rotation]).toEqual([90, 90]);
