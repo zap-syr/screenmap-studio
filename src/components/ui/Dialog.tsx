@@ -115,8 +115,11 @@ export default function Dialog({
 
   return (
     <div
-      // 80 is above the menus and popovers (70)
-      className={`fixed inset-0 ${onTop ? 'z-80' : 'z-50'} flex items-center justify-center bg-black/60 p-4`}
+      // 80 is above the menus and popovers (70). A window may fill the height, so it starts below the window
+      // buttons of the desktop app
+      className={`fixed inset-0 ${onTop ? 'z-80' : 'z-50'} flex items-center justify-center bg-black/60 ${
+        frame ? 'app-modal-layer px-4 pb-4' : 'p-4'
+      }`}
       onMouseDownCapture={blockStray}
       onClickCapture={blockStray}
     >
