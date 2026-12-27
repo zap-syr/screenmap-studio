@@ -38,8 +38,8 @@ export interface CablingStageProps {
   onPan: (dx: number, dy: number) => void;
   /** Whether a chain is being drawn, and what the last drawing took from other chains. */
   onStatus: (status: { drawing: boolean; note: string | null }) => void;
-  /** Called after every drawing with what had no room at this zoom. */
-  onHidden: (hidden: { labels: boolean; lengths: boolean }) => void;
+  /** Called when a drawing changed what had no room, or how far its labels reach above and below the screen. */
+  onDrawn: (drawn: { labels: boolean; lengths: boolean; top: number; bottom: number }) => void;
 }
 
 /** The pointer has this long a reach around the handle at the end of the picked chain. */
@@ -82,7 +82,7 @@ export default function CablingStage({
   onDelete,
   onPan,
   onStatus,
-  onHidden,
+  onDrawn,
 }: CablingStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const unitSystem = useUnits();
@@ -130,10 +130,12 @@ export default function CablingStage({
     };
     const drawn = drawStage(ctx, scene, layout, view, size, colors);
     boxes.current = drawn.boxes;
-    const hidden = `${drawn.hiddenLabels}|${drawn.hiddenLengths}`;
-    if (hidden === reported.current) return;
-    reported.current = hidden;
-    onHidden({ labels: drawn.hiddenLabels, lengths: drawn.hiddenLengths });
+    const top = Math.ceil(drawn.beyond.top);
+    const bottom = Math.ceil(drawn.beyond.bottom);
+    const report = `${drawn.hiddenLabels}|${drawn.hiddenLengths}|${top}|${bottom}`;
+    if (report === reported.current) return;
+    reported.current = report;
+    onDrawn({ labels: drawn.hiddenLabels, lengths: drawn.hiddenLengths, top, bottom });
   });
 
   const screenPoint = (e: { clientX: number; clientY: number }) => {

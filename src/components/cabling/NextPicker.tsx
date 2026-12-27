@@ -58,12 +58,13 @@ export default function NextPicker({ view, cabling, next, compact, onPick, onPic
         aria-controls={open ? id : undefined}
         aria-label={`Next ${what}: ${next.label ?? 'none free'}`}
         onClick={() => setOpen((o) => !o)}
-        className="pointer-events-auto flex h-8 cursor-pointer items-center gap-2 rounded-full border border-popover bg-panel px-3 text-caption hover:bg-raised"
+        // Narrow enough to end before the view caption of a 1024 window
+        className="pointer-events-auto flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-popover bg-panel px-2.5 text-caption hover:bg-raised"
       >
         {!compact && <span className="text-fg-muted">Next</span>}
         {/* Wide enough for "A-P10", so that the button keeps its width while the number counts on */}
         <span
-          className="min-w-11 rounded-full px-2 text-center font-semibold tabular"
+          className="min-w-10 rounded-full px-2 text-center font-semibold tabular"
           style={
             next.label
               ? { background: getChainColor(next.color), color: 'var(--bg-app)' }

@@ -15,7 +15,8 @@ import { getPhaseNames } from '../../lib/cabling/power';
 import type { Fits } from '../../lib/cabling/route';
 import { getNextPick, setNextPick, setPicked, type StageSide } from '../../lib/cabling/ui';
 import {
-  getEmptyStage, getNextDataChain, getNextPowerChain, getPortsMetric, getPowerMetrics, getStageHint, type StageChain,
+  formatLoadCell, getEmptyStage, getNextDataChain, getNextPowerChain, getPortsMetric, getPowerMetrics, getStageHint,
+  type StageChain,
 } from '../../lib/cabling/view';
 import { getScreenMetrics } from '../../lib/screenLabels';
 import {
@@ -30,6 +31,7 @@ import { CABLING_SHORTCUTS } from '../viewport/shortcutRows';
 import ViewportStatusBar from '../viewport/ViewportStatusBar';
 import ZoomToolbar from '../viewport/ZoomToolbar';
 import CablingStage from './CablingStage';
+import ChainBar from './ChainBar';
 import { getScreenView } from './getScreenView';
 import StageBar from './StageBar';
 import StageCaptions, { EmptyMessage, PlanningNotice } from './StageCaptions';
@@ -45,6 +47,11 @@ const BELOW_TITLE = 56;
 const NARROW_STAGE = 800;
 /** A window under 1440 px: the planning notice then says itself short. */
 const SHORT_NOTICE_STAGE = 1100;
+
+/** What the controls over the stage take up, for the bar of a picked chain to keep off. */
+const BAR_LEFT = { width: 320, height: 90 };
+const BAR_RIGHT = { width: 132, height: 90 };
+const TITLE = { width: 260, height: 60 };
 
 /** The settings of a screen that is not routed yet. */
 const DEFAULT_ROUTING = createDataRouting();
@@ -196,6 +203,7 @@ export default function CablingViewport() {
         };
 
   const chain = picked === null ? undefined : chains[picked];
+  const dataLoad = picked === null ? null : view.dataResult.chains[picked]?.load;
   const { limit } = view.powerResult;
   const fits: Fits | null = isData
     ? capacity && ((extent) => fitsPort(extent, screen, capacity))
@@ -226,7 +234,7 @@ export default function CablingViewport() {
   const short = isShortStage(size);
   const captionsHeight = short ? SHORT_CAPTIONS : captionsSize.height;
   const emptyTop = transform.y + layout.height * transform.scale + EMPTY_GAP;
-  const [hidden, setHidden] = useState({ labels: false, lengths: false });
+  const [hidden, setHidden] = useState({ labels: false, lengths: false, top: 0, bottom: 0 });
   const captions = getCaptions({
     power: !isData,
     backup: chains.some((c) => c.endLabel),
@@ -238,6 +246,20 @@ export default function CablingViewport() {
     unitLines: getUnitGroups(layout, chains) !== null,
     rear,
   });
+  // The bar of the picked chain stands clear of the screen with its labels, and of the controls around it
+  const screenBox = {
+    x: transform.x,
+    y: transform.y - hidden.top,
+    width: layout.width * transform.scale,
+    height: layout.height * transform.scale + hidden.top + hidden.bottom,
+  };
+  const bottomBand = STAGE_ROOM.toolbar + captionsHeight;
+  const controls = [
+    { x: 0, y: 0, ...BAR_LEFT },
+    { x: size.width / 2 - TITLE.width / 2, y: 0, ...TITLE },
+    { x: size.width - BAR_RIGHT.width, y: 0, ...BAR_RIGHT },
+    { x: 0, y: size.height - bottomBand, width: size.width, height: bottomBand },
+  ];
   const narrow = size.width > 0 && size.width < NARROW_STAGE;
   const screenMetrics = getScreenMetrics(screen, unitSystem);
   const metrics = [
@@ -274,8 +296,26 @@ export default function CablingViewport() {
           onDelete={deleteChain}
           onPan={(dx, dy) => setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }))}
           onStatus={(value) => setStatus({ ...value, at: null })}
-          onHidden={setHidden}
+          onDrawn={setHidden}
         />
+        {chain && (
+          <ChainBar
+            chain={chain}
+            load={isData
+              ? (dataLoad ? `${dataLoad.percent}%` : '-')
+              : formatLoadCell(view.powerResult.chains[picked!]?.load ?? null)}
+            target={screenBox}
+            view={size}
+            avoid={controls}
+            hidden={status.drawing}
+            manual={manual}
+            onReverse={() => dispatch({ type: 'cabling/reverse', mode: ui.mode, id: screen.id, index: picked! })}
+            onRemove={() => {
+              deleteChain(picked!);
+              pickChain(null);
+            }}
+          />
+        )}
 
         <SegmentedControl<CablingMode>
           aria-label="Cabling"
@@ -332,7 +372,7 @@ export default function CablingViewport() {
         {/* The backgrounds keep the title readable over a grid that was moved under it */}
         <div className="pointer-events-none absolute inset-x-40 top-3 flex justify-center text-center">
           <div
-            className={`flex flex-col items-center rounded-control bg-app/85 px-3 ${
+            className={`flex flex-col items-center rounded-control bg-app/85 ${narrow ? '' : 'px-3'} ${
               rear ? `${narrow ? '' : 'min-w-56'} border-2 border-fg pt-1 pb-1.5` : 'border-2 border-transparent pt-1 pb-1.5'
             }`}
           >
