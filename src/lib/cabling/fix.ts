@@ -38,6 +38,13 @@ function takePort(rooms: Room[], unit: number, after: number, px: number): PortR
 }
 
 /**
+ * What a new or cut chain may carry: a port, and never more than a unit takes in all (the single port of a T1
+ * counts more). A longer piece would fit no unit, however many are added.
+ */
+const capToUnit = (capacity: PortCapacity): PortCapacity =>
+  capacity.totalPx !== null && capacity.totalPx < capacity.portPx ? { ...capacity, portPx: capacity.totalPx } : capacity;
+
+/**
  * Cuts the chains of `indices` that are above the limit of a port: each keeps its first panels up to the limit
  * and its port, the rest of its path becomes new chains, as many as needed, on the next free ports. All or
  * nothing: without a port for every new chain nothing changes.
@@ -50,7 +57,8 @@ export function fixDataChains(
   units: readonly UnitRoom[],
 ): Fixed<DataChain> {
   const rooms = openRooms(units);
-  const fits: Fits = (extent) => fitsPort(extent, screen, capacity);
+  const cap = capToUnit(capacity);
+  const fits: Fits = (extent) => fitsPort(extent, screen, cap);
   const pixels = (panels: readonly PanelKey[]) => getChainLoad(panels, screen, capacity).px;
   const result = [...chains];
   let done = false;
@@ -147,7 +155,8 @@ export function routeRestData(
   startUnit: number | null,
 ): Rested<DataChain> | null {
   const rooms = openRooms(units);
-  const paths = autoRoute(freeGrid(screen, chains), settings, (extent) => fitsPort(extent, screen, capacity));
+  const cap = capToUnit(capacity);
+  const paths = autoRoute(freeGrid(screen, chains), settings, (extent) => fitsPort(extent, screen, cap));
   if (!paths) return null;
   const result = [...chains];
   let left = 0;

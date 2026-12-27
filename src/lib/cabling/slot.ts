@@ -85,6 +85,11 @@ export function getMessageSlot(
     return { slot: slot('error', text, error.actions), rest: messages.filter((m) => m !== error) };
   }
 
+  // Also before anything is routed: "up to 0 panels" says nothing
+  if (mode === 'power' && limit && limit.panels < 1) {
+    return { slot: slot('error', PANEL_OVER_CIRCUIT_FIX_TEXT), rest: [...messages] };
+  }
+
   const ready = mode === 'data' ? !!capacity : !!limit;
   if (ready && unconnected.length > 0) {
     const { settings, startUnit } = own.data ?? createDataRouting();
@@ -92,7 +97,8 @@ export function getMessageSlot(
       mode === 'data'
         ? routeRestData(dataResult.chains, screen, settings, capacity!, units, startUnit)
         : routeRestPower(powerResult.chains, screen, (own.power ?? createPowerRouting()).settings, limit!.panels);
-    const noPort = mode === 'data' && units.every((unit) => unit.freePorts.length === 0);
+    // No result means one panel is too large, which no further unit changes
+    const noPort = mode === 'data' && routed !== null && units.every((unit) => unit.freePorts.length === 0);
     const actions: SlotAction[] = routed && routed.added > 0 ? ['route-rest'] : noPort && canAdd ? ['add-unit'] : [];
     return { slot: slot('free', formatFreePanels(unconnected.length), actions), rest: [...messages] };
   }

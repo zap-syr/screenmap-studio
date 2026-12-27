@@ -335,10 +335,16 @@ export function cablingReducer<S extends CablingState>(state: S, action: Cabling
 
     case 'cabling/fix': {
       if (action.mode === 'data') {
-        const { capacity, units } = resolveDataCabling(patterns, cabling);
+        const { capacity, units, screens } = resolveDataCabling(patterns, cabling);
         if (!own.data || !capacity) return state;
-        return editDataChains(state, id, (chains) =>
-          fixDataChains(chains, action.indices, screen, capacity, units).chains);
+        // A chain that is cut keeps the port it has now, which the offer of "Fix" counts with; the stored one may
+        // be unusable. The others keep their stored ports
+        const now = screens[patterns.indexOf(screen)]!.chains;
+        return editDataChains(state, id, (chains) => {
+          const held = chains.map((chain, i) =>
+            action.indices.includes(i) ? { ...chain, port: now[i]?.port ?? null } : chain);
+          return fixDataChains(held, action.indices, screen, capacity, units).chains;
+        });
       }
       const limit = getCircuitLimit(own.panelPower, cabling.supply, own.useMakerFigure);
       if (!own.power || !limit) return state;

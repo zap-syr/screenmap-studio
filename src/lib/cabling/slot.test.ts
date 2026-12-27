@@ -69,4 +69,79 @@ describe('the message over the table', () => {
     const { slot } = slotOf(s, 'data');
     expect(slot).toMatchObject({ tone: 'error', actions: ['add-unit'], text: 'P1 is over. No port is free.' });
   });
+
+  /** Presses the offered "Fix" and says whether any chain is still over and any unit still too full. */
+  const fixed = (s: CablingState) => {
+    const { slot } = slotOf(s, 'data');
+    expect(slot.actions).toEqual(['fix']);
+    const next = run(s, { type: 'cabling/fix', mode: 'data', id: s.patterns[0]!.id, indices: slot.indices });
+    expect(next).not.toBe(s);
+    const screen = next.patterns[0]!;
+    const state = getScreenCablingState(next.patterns, next.cabling, screen, 'data');
+    return {
+      over: state.dataResult.chains.filter((chain) => chain.load?.level === 'over' || !chain.port).length,
+      full: state.data.result.units.filter((unit) => unit.chainsToMove > 0).length,
+      before: getScreenCablingState(s.patterns, s.cabling, s.patterns[0]!, 'data').dataResult.chains,
+      after: state.dataResult.chains,
+      stored: next.cabling.screens[screen.id]!.data!.chains,
+    };
+  };
+
+  it('fixes a chain whose stored port is on a unit that is gone', () => {
+    const wall = makeScreen('CENTER', 12, 6);
+    const s = run(
+      { ...start, patterns: [wall] },
+      { type: 'cabling/controller', patch: { units: 2, portPx: 12 * 192 * 192 } },
+      { type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: null, path: columns(6, [1]), port: { unit: 2, port: 3 } },
+      { type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: 0, path: columns(6, [1, 2, 3]) },
+      { type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: null, path: columns(6, [4]), port: { unit: 2, port: 5 } },
+      { type: 'cabling/controller', patch: { units: 1 } },
+    );
+    const result = fixed(s);
+    expect(result).toMatchObject({ over: 0, full: 0 });
+    // The cut chain keeps the port it had on screen, the other one its stored port
+    expect(result.after[0]!.port).toEqual(result.before[0]!.port);
+    expect(result.stored[1]!.port).toEqual({ unit: 2, port: 5 });
+  });
+
+  it('fixes a chain whose stored port the model does not have, and does not move it', () => {
+    const wall = makeScreen('CENTER', 12, 6);
+    const s = run(
+      { ...start, patterns: [wall] },
+      { type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: null, path: columns(6, [1, 2]), port: { unit: 1, port: 9 } },
+      { type: 'cabling/model', family: 'brompton', device: 's4' },
+      { type: 'cabling/controller', patch: { backup: false, portPx: 6 * 192 * 192 } },
+    );
+    const result = fixed(s);
+    expect(result).toMatchObject({ over: 0, full: 0 });
+    expect(result.after[0]!.port).toEqual(result.before[0]!.port);
+  });
+
+  it('cuts to what a unit takes where that is less than a port, and offers no unit for a panel above it', () => {
+    // A T1: its one port carries 525,000 px, the whole unit 500,000
+    const model: CablingAction = { type: 'cabling/model', family: 'brompton', device: 't1' };
+    const one: CablingAction = { type: 'cabling/controller', patch: { backup: false, units: 1 } };
+    const wall = makeScreen('CENTER', 4, 4);
+    // All 16 panels in one chain, 589,824 px
+    const chain = run({ ...start, patterns: [wall] }, model, one, {
+      type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: null, path: columns(4, [1, 2, 3, 4]),
+    });
+    expect(slotOf(chain, 'data').slot.actions).toEqual(['add-unit']);
+    const room = run(chain, { type: 'cabling/controller', patch: { units: 2 } });
+    expect(fixed(room)).toMatchObject({ over: 0, full: 0 });
+
+    // One panel of 720 x 720 px fits the port, but no unit
+    const large = makeScreen('CENTER', 2, 2, { panelResX: 720, panelResY: 720 });
+    const none = run({ ...start, patterns: [large] }, model, one, {
+      type: 'cabling/drawChain', mode: 'data', id: 'CENTER', index: null, path: ['1,1', '2,1'],
+    });
+    expect(slotOf(none, 'data').slot.actions).toEqual([]);
+  });
+
+  it('says the real reason on a screen that takes not one panel on a circuit', () => {
+    const s = run(start, { type: 'cabling/panelPower', id: 'CENTER', patch: { maxW: 9000 } });
+    expect(slotOf(s, 'power').slot).toMatchObject({
+      tone: 'error', actions: [], text: 'One panel draws more than a circuit allows. Check the panel figures or the breaker.',
+    });
+  });
 });
