@@ -85,7 +85,8 @@ export default function PanelLibraryDialog({
   const [picked, setPicked] = useState<readonly string[]>([]); // Manufacturers of "All"; none: every one
   const [menuOpen, setMenuOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(current?.preset.id ?? null);
-  const [withSize, setWithSize] = useState(false);
+  // The tick is for one panel: another one highlighted starts without it
+  const [sizeFor, setSizeFor] = useState<string | null>(null);
   const [compact] = useState(() => document.documentElement.dataset.density === 'compact');
 
   const searching = query.trim() !== '';
@@ -138,6 +139,12 @@ export default function PanelLibraryDialog({
       active.resX !== screen.panelResX ||
       active.resY !== screen.panelResY);
   const canUse = active !== null && active.maxW !== null;
+  const withSize = differs && sizeFor === activeId;
+  const pixels = (resX: number, resY: number) => `${screen.cols * resX} x ${screen.rows * resY} px`;
+  const newPixels =
+    hasSize && (active.resX !== screen.panelResX || active.resY !== screen.panelResY)
+      ? `${screen.screenName} becomes ${pixels(active.resX!, active.resY!)} (was ${pixels(screen.panelResX, screen.panelResY)}).`
+      : null;
 
   const take = (entry: PanelEntry | null | undefined) => {
     if (!entry || entry.maxW === null) return;
@@ -436,27 +443,22 @@ export default function PanelLibraryDialog({
             {active ? <PanelFacts entry={active} /> : <p className="text-caption text-fg-subtle">Nothing highlighted.</p>}
             {active && (
               <div className="mt-3">
-                <Checkbox
-                  checked={differs && withSize}
-                  disabled={!differs}
-                  onChange={setWithSize}
-                  className="items-start!"
-                >
-                  <span className="text-caption">
-                    {!hasSize
-                      ? 'No size and resolution stated to set'
-                      : differs
-                        ? `Also set size and resolution on ${screen.screenName} (now ${size})`
-                        : `${screen.screenName} already has this size and resolution`}
-                  </span>
+                <Checkbox checked={withSize} disabled={!differs} onChange={(on) => setSizeFor(on ? activeId! : null)}>
+                  <span className="text-caption">Also set size and resolution</span>
                 </Checkbox>
-                {differs && withSize && (
-                  <ul className="mt-1 flex flex-col gap-0.5 pl-6 text-caption text-fg-subtle">
-                    {effects.map((effect) => (
-                      <li key={effect}>{effect}</li>
-                    ))}
-                  </ul>
-                )}
+                <ul className="flex flex-col gap-0.5 pl-6 text-caption break-words text-fg-subtle">
+                  {!hasSize ? (
+                    <li>This panel does not state both.</li>
+                  ) : !differs ? (
+                    <li>{screen.screenName} already has them.</li>
+                  ) : withSize ? (
+                    [...(newPixels ? [newPixels] : []), ...effects].map((effect) => <li key={effect}>{effect}</li>)
+                  ) : (
+                    <li>
+                      On {screen.screenName}, now {size}.
+                    </li>
+                  )}
+                </ul>
               </div>
             )}
           </div>

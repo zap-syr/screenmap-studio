@@ -82,7 +82,7 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
   const routing = cabling.screens[screen.id];
   const onCanvases = canvases.filter((c) => c.items.some((item) => item.patternId === screen.id));
   const effects = [
-    'Columns and rows stay, the size of the screen in pixels changes.',
+    'Columns and rows stay.',
     routing?.data?.edited || routing?.power?.edited
       ? 'Chains drawn by hand stay as drawn: check their load.'
       : 'The routing is computed again.',

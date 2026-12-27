@@ -73,6 +73,11 @@ describe('the library', () => {
     expect(byId('roe-gp26-4in1').hint).toBe('');
     expect(byId('aoto-rm15c').hint).toBe('curve');
   });
+
+  it('shows no two panels alike in the list', () => {
+    const rows = entries.map((e) => [e.brand, e.series, e.model, e.hint, e.pitchMm, e.widthMm, e.heightMm].join('|'));
+    expect(rows.filter((row, i) => rows.indexOf(row) !== i)).toEqual([]);
+  });
 });
 
 describe('search and filters', () => {
