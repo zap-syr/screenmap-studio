@@ -614,7 +614,7 @@ describe('a panel chosen for a screen', () => {
 
   it('takes the power figures and, when asked, the size in one step', () => {
     const { state, aId } = setup();
-    const used = projectReducer(state, { type: 'screens/usePanel', id: aId, preset, panel: size });
+    const used = projectReducer(state, { type: 'screens/usePanel', ids: [aId], preset, panel: size });
     expect(used.cabling.screens[aId]!.panelPower).toMatchObject({ preset: 'Stock P2.6', maxW: 180 });
     expect(used.patterns[0]).toMatchObject(size);
     expect(undo(used).patterns).toEqual(state.patterns);
@@ -623,9 +623,31 @@ describe('a panel chosen for a screen', () => {
 
   it('leaves the screen as it is without the size', () => {
     const { state, aId } = setup();
-    const used = projectReducer(state, { type: 'screens/usePanel', id: aId, preset });
+    const used = projectReducer(state, { type: 'screens/usePanel', ids: [aId], preset });
     expect(used.patterns).toBe(state.patterns);
     expect(used.cabling.screens[aId]!.panelPower.maxW).toBe(180);
-    expect(projectReducer(used, { type: 'screens/usePanel', id: aId, preset })).toBe(used);
+    expect(projectReducer(used, { type: 'screens/usePanel', ids: [aId], preset })).toBe(used);
+  });
+
+  it('changes several screens in one step', () => {
+    const { state, aId, bId } = setup();
+    const used = projectReducer(state, { type: 'screens/usePanel', ids: [aId, bId], preset, panel: size });
+    expect(used.patterns[0]).toMatchObject(size);
+    expect(used.patterns[1]).toMatchObject(size);
+    expect(used.cabling.screens[bId]!.panelPower.preset).toBe('Stock P2.6');
+    expect(used.history.past).toHaveLength(state.history.past.length + 1);
+    expect(undo(used).patterns).toEqual(state.patterns);
+    expect(undo(used).cabling).toEqual(state.cabling);
+    expect(projectReducer(used, { type: 'screens/usePanel', ids: [aId, bId], preset, panel: size })).toBe(used);
+  });
+
+  it('clears the figures of the former panel for one without a maximum, only with its size', () => {
+    const { state, aId } = setup();
+    const before = projectReducer(state, { type: 'screens/usePanel', ids: [aId], preset });
+    const bare = { id: 'q', name: 'Bare', power: createPanelPower({ avgW: 50 }) };
+    expect(projectReducer(before, { type: 'screens/usePanel', ids: [aId], preset: bare })).toBe(before);
+    const used = projectReducer(before, { type: 'screens/usePanel', ids: [aId], preset: bare, panel: size });
+    expect(used.cabling.screens[aId]!.panelPower).toMatchObject({ preset: 'Bare', maxW: null, avgW: 50 });
+    expect(used.patterns[0]).toMatchObject(size);
   });
 });

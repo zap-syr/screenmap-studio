@@ -456,7 +456,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     () => ({
       cabling: state.cabling,
       dispatch,
-      applyPanel: (id, preset, panel) => dispatch({ type: 'screens/usePanel', id, preset, panel }),
+      applyPanel: (ids, preset, panel) => dispatch({ type: 'screens/usePanel', ids, preset, panel }),
     }),
     [state.cabling, dispatch],
   );

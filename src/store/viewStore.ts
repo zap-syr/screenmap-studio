@@ -110,6 +110,9 @@ export const viewStore = createViewStore(loadDensity());
 
 export const useViewState = (): ViewState => useSyncExternalStore(viewStore.subscribe, viewStore.getState);
 
+/** Settings at the user's panel presets, the way there from the Panel library. */
+export const managePanelPresets = (): void => viewStore.setSettingsOpen(true, 'cabling');
+
 export function chooseDensity(density: Density): void {
   applyDensity(density);
   saveDensity(density);

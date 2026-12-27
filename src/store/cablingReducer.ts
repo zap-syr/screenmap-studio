@@ -37,7 +37,8 @@ export type CablingAction =
   | { type: 'cabling/controller'; patch: ControllerPatch }
   | { type: 'cabling/supply'; patch: Partial<SupplySetup> }
   | { type: 'cabling/panelPower'; id: string; patch: Partial<Omit<PanelPower, 'preset'>> }
-  | { type: 'cabling/panelPreset'; id: string; preset: PanelPowerPreset }
+  /** `withoutMaximum`: the screen takes the panel's size too, so its figures are taken even with no maximum. */
+  | { type: 'cabling/panelPreset'; id: string; preset: PanelPowerPreset; withoutMaximum?: boolean }
   /** Escape in a field of the panel: the data as it was, the name of the preset included. */
   | { type: 'cabling/panelRestore'; id: string; panelPower: PanelPower }
   | { type: 'cabling/makerFigure'; id: string; on: boolean }
@@ -250,7 +251,7 @@ export function cablingReducer<S extends CablingState>(state: S, action: Cabling
 
     case 'cabling/panelPreset': {
       // Without the maximum power there is nothing to take over
-      if (action.preset.power.maxW === null) return state;
+      if (action.preset.power.maxW === null && !action.withoutMaximum) return state;
       // A copy: a later change of the preset leaves the project as it is
       const panelPower: PanelPower = { ...action.preset.power, preset: action.preset.name };
       return differs(own.panelPower, panelPower) ? setPowerScreen(state, id, { panelPower }) : state;

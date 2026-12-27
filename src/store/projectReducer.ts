@@ -156,8 +156,13 @@ export type ScreenRemoveAction = { type: 'screens/remove'; ids: readonly string[
 /** Size and resolution of one panel as a screen holds them. */
 export type ScreenPanel = Partial<Pick<PatternConfig, 'panelResX' | 'panelResY' | 'physicalWidthMm' | 'physicalHeightMm'>>;
 
-/** A panel chosen for a screen: its power figures and, with `panel`, its size too, in one step. */
-export type ScreenPanelAction = { type: 'screens/usePanel'; id: string; preset: PanelPowerPreset; panel?: ScreenPanel };
+/** A panel chosen for screens: its power figures and, with `panel`, its size too, in one step. */
+export type ScreenPanelAction = {
+  type: 'screens/usePanel';
+  ids: readonly string[];
+  preset: PanelPowerPreset;
+  panel?: ScreenPanel;
+};
 
 export type CanvasAction =
   /** With `autoName` the reducer names it "Canvas N" (first free N). */
@@ -440,21 +445,25 @@ function applyCabling(state: ProjectState, action: CablingAction): ProjectState 
   return recorded(state, next, (id) => ({ kind: 'wiring', id, what, name: name(action.id) }));
 }
 
+function takePanel(state: ProjectState, id: string, { preset, panel }: ScreenPanelAction): ProjectState {
+  // With the size a screen changes its panel, so the figures of the former one go also when there is no maximum
+  const next = applyCabling(state, { type: 'cabling/panelPreset', id, preset, withoutMaximum: !!panel });
+  if (!panel) return next;
+  const screen = next.patterns.find((p) => p.id === id);
+  const patch = Object.entries(panel) as [keyof ScreenPanel, number][];
+  if (!screen || patch.every(([key, value]) => screen[key] === value)) return next;
+  const { patterns } = patternsReducer(
+    { patterns: next.patterns, activeId: next.activeId },
+    { type: 'update', id, patch: panel },
+  );
+  return { ...next, patterns };
+}
+
 function applyAction(state: ProjectState, action: Exclude<ProjectAction, HistoryAction>): ProjectState {
   if (isCablingAction(action)) return applyCabling(state, action);
   switch (action.type) {
-    case 'screens/usePanel': {
-      const next = applyCabling(state, { type: 'cabling/panelPreset', id: action.id, preset: action.preset });
-      if (!action.panel) return next;
-      const screen = next.patterns.find((p) => p.id === action.id);
-      const patch = Object.entries(action.panel) as [keyof ScreenPanel, number][];
-      if (!screen || patch.every(([key, value]) => screen[key] === value)) return next;
-      const { patterns } = patternsReducer(
-        { patterns: next.patterns, activeId: next.activeId },
-        { type: 'update', id: action.id, patch: action.panel },
-      );
-      return { ...next, patterns };
-    }
+    case 'screens/usePanel':
+      return action.ids.reduce((next, id) => takePanel(next, id, action), state);
 
     case 'screens/remove': {
       const next = patternsReducer(

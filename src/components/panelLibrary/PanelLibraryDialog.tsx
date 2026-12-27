@@ -9,8 +9,10 @@ import {
 } from '../../lib/cabling/panelLibrary/catalog';
 import { PANEL_LIBRARY } from '../../lib/cabling/panelLibrary';
 import { matchPanelPreset } from '../../lib/cabling/panelPresets';
+import { differsFromSize, fullPanelSize, panelEffects } from '../../lib/cabling/panelUse';
 import type { ScreenPanel } from '../../store/projectReducer';
-import type { PanelPower, PanelPowerPreset } from '../../types/cabling';
+import type { CanvasProject } from '../../types/canvas';
+import type { CablingSetup, PanelPower, PanelPowerPreset } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import Button from '../ui/Button';
 import Checkbox from '../ui/Checkbox';
@@ -55,16 +57,29 @@ export interface PanelLibraryDialogProps {
   /** The panel data of the screen: the window opens at it. */
   panel: PanelPower;
   presets: readonly PanelPowerPreset[];
-  /** What happens besides when the screen takes another panel size or resolution. */
-  effects: readonly string[];
-  onUse: (preset: PanelPowerPreset, size?: ScreenPanel) => void;
+  /** What the effects of another panel size are counted over. */
+  cabling: CablingSetup;
+  canvases: readonly CanvasProject[];
+  /**
+   * The checked screens when opened from the screen settings, where the panel always sets size and resolution.
+   * Absent when opened from Cabling, where that is a choice.
+   */
+  checked?: readonly PatternConfig[];
+  onUse: (preset: PanelPowerPreset, size: ScreenPanel | undefined, ids: string[]) => void;
   onManage?: () => void;
   onClose: () => void;
 }
 
+/**
+ * From the screen settings a panel that states its full size can be used without a maximum power; for the power
+ * calculation alone it cannot.
+ */
+const unusable = (entry: PanelEntry, sets: boolean) => entry.maxW === null && !(sets && fullPanelSize(entry));
+
 export default function PanelLibraryDialog({
-  screen, panel, presets, effects, onUse, onManage, onClose,
+  screen, panel, presets, cabling, canvases, checked, onUse, onManage, onClose,
 }: PanelLibraryDialogProps) {
+  const fromScreen = checked !== undefined;
   const listId = useId();
   const searchRef = useRef<HTMLInputElement | null>(null);
   const entries = useMemo(() => [...presets.map(ownEntry), ...LIBRARY], [presets]);
@@ -87,6 +102,8 @@ export default function PanelLibraryDialog({
   const [selected, setSelected] = useState<string | null>(current?.preset.id ?? null);
   // The tick is for one panel: another one highlighted starts without it
   const [sizeFor, setSizeFor] = useState<string | null>(null);
+  // The same for the checked screens: several are never changed by a tick made for another panel
+  const [allFor, setAllFor] = useState<string | null>(null);
   const [compact] = useState(() => document.documentElement.dataset.density === 'compact');
 
   const searching = query.trim() !== '';
@@ -131,33 +148,22 @@ export default function PanelLibraryDialog({
     opened.current = true;
   }, [activeId, listId]);
 
-  const hasSize = active && active.widthMm && active.heightMm && active.resX && active.resY;
-  const differs =
-    !!hasSize &&
-    (active.widthMm !== screen.physicalWidthMm ||
-      active.heightMm !== screen.physicalHeightMm ||
-      active.resX !== screen.panelResX ||
-      active.resY !== screen.panelResY);
-  const canUse = active !== null && active.maxW !== null;
+  const many = checked !== undefined && checked.length >= 2;
+  const all = many && allFor === activeId;
+  const targets = all ? checked : [screen];
+  const fullSize = active && fullPanelSize(active);
+  const differs = !!fullSize && targets.some((target) => differsFromSize(target, fullSize));
+  const canUse = active !== null && !unusable(active, fromScreen);
   const withSize = differs && sizeFor === activeId;
-  const pixels = (resX: number, resY: number) => `${screen.cols * resX} x ${screen.rows * resY} px`;
-  const newPixels =
-    hasSize && (active.resX !== screen.panelResX || active.resY !== screen.panelResY)
-      ? `${screen.screenName} becomes ${pixels(active.resX!, active.resY!)} (was ${pixels(screen.panelResX, screen.panelResY)}).`
-      : null;
+  const effects =
+    differs && (fromScreen || withSize)
+      ? panelEffects({ screens: targets, size: fullSize, cabling, canvases, sayMm: fromScreen })
+      : [];
 
   const take = (entry: PanelEntry | null | undefined) => {
-    if (!entry || entry.maxW === null) return;
-    const size =
-      withSize && entry.widthMm && entry.heightMm && entry.resX && entry.resY
-        ? {
-            physicalWidthMm: entry.widthMm,
-            physicalHeightMm: entry.heightMm,
-            panelResX: entry.resX,
-            panelResY: entry.resY,
-          }
-        : undefined;
-    onUse(entry.preset, size);
+    if (!entry || unusable(entry, fromScreen)) return;
+    const size = fromScreen || withSize ? fullPanelSize(entry) : null;
+    onUse(entry.preset, size ?? undefined, targets.map((target) => target.id));
     onClose();
   };
   // Stable, so that only the rows the highlight leaves and reaches are drawn again
@@ -422,6 +428,7 @@ export default function PanelLibraryDialog({
                       entry={entry}
                       columns={columns}
                       selected={entry.preset.id === activeId}
+                      off={unusable(entry, fromScreen)}
                       onSelect={setSelected}
                       onUse={takeRow}
                     />
@@ -442,23 +449,44 @@ export default function PanelLibraryDialog({
 
           <div className="scroll-stable w-60 shrink-0 border-l border-line p-4">
             {active ? <PanelFacts entry={active} /> : <p className="text-caption text-fg-subtle">Nothing highlighted.</p>}
-            {active && (
+            {active && !fromScreen && (
               <div className="mt-3">
                 <Checkbox checked={withSize} disabled={!differs} onChange={(on) => setSizeFor(on ? activeId! : null)}>
                   <span className="text-caption">Also set size and resolution</span>
                 </Checkbox>
                 <ul className="flex flex-col gap-0.5 pl-6 text-caption break-words text-fg-subtle">
-                  {!hasSize ? (
+                  {!fullSize ? (
                     <li>This panel does not state both.</li>
                   ) : !differs ? (
                     <li>{screen.screenName} already has them.</li>
                   ) : withSize ? (
-                    [...(newPixels ? [newPixels] : []), ...effects].map((effect) => <li key={effect}>{effect}</li>)
+                    effects.map((effect) => <li key={effect}>{effect}</li>)
                   ) : (
                     <li>
                       On {screen.screenName}, now {size}.
                     </li>
                   )}
+                </ul>
+              </div>
+            )}
+            {active && fromScreen && (
+              <div className="mt-3 flex flex-col gap-1">
+                {many && (
+                  <Checkbox checked={all} disabled={!canUse} onChange={(on) => setAllFor(on ? activeId! : null)}>
+                    <span className="text-caption">Apply to {checked.length} checked screens</span>
+                  </Checkbox>
+                )}
+                <ul className="flex flex-col gap-0.5 text-caption break-words text-fg-subtle">
+                  {!canUse ? (
+                    <li>This panel states neither a maximum power nor its full size.</li>
+                  ) : !fullSize ? (
+                    <li>This panel does not state its size: only its power data is taken.</li>
+                  ) : !differs ? (
+                    <li>{all ? `All ${targets.length} screens already have` : `${screen.screenName} already has`} them.</li>
+                  ) : (
+                    effects.map((effect) => <li key={effect}>{effect}</li>)
+                  )}
+                  {canUse && active.maxW === null && <li>It states no maximum power: enter it in Cabling.</li>}
                 </ul>
               </div>
             )}

@@ -1,9 +1,10 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { describeEditedScreen } from '../lib/screenLabels';
 import { useScreenSelection } from '../hooks/useScreenSelection';
 import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
 import PanelFields from './PanelFields';
+import ScreenPanelField from './ScreenPanelField';
 import SidebarSectionHeader from './SidebarSectionHeader';
 import ThemeSwatch from './ThemeSwatch';
 import Button from './ui/Button';
@@ -37,6 +38,8 @@ export default function PatternForm() {
   };
 
   const open = !collapsed.settings;
+  // Re-mounts the fields after a panel is chosen: a "Custom" picked before would hide what the numbers now say
+  const [panelsUsed, setPanelsUsed] = useState(0);
 
   return (
     <section aria-label="Screen settings" className="flex flex-col gap-field">
@@ -60,7 +63,14 @@ export default function PatternForm() {
 
       {open && (
         <div id={BODY_ID} className="flex flex-col gap-field">
-          <PanelFields value={p} onChange={(patch) => updatePattern(p.id, patch)} onGridChange={changeGrid} gridEdit={gridEdit} />
+          <ScreenPanelField key="panel" screen={p} onUsed={() => setPanelsUsed((n) => n + 1)} />
+          <PanelFields
+            key={`fields-${panelsUsed}`}
+            value={p}
+            onChange={(patch) => updatePattern(p.id, patch)}
+            onGridChange={changeGrid}
+            gridEdit={gridEdit}
+          />
 
           {p.removedPanels.length > 0 && (
             <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-field py-1.5 pr-1.5 pl-3">

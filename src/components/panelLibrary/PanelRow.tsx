@@ -7,13 +7,14 @@ interface PanelRowProps {
   id: string;
   columns: Columns;
   selected: boolean;
+  /** Cannot be used, by the rule of the window it is listed in. */
+  off: boolean;
   onSelect: (presetId: string) => void;
   onUse: (presetId: string) => void;
 }
 
 /** Memoized: the highlight moves through hundreds of rows. */
-function PanelRow({ entry, id, columns, selected, onSelect, onUse }: PanelRowProps) {
-  const off = entry.maxW === null;
+function PanelRow({ entry, id, columns, selected, off, onSelect, onUse }: PanelRowProps) {
   return (
     <div
       id={id}

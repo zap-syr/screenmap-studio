@@ -8,7 +8,7 @@ import { usePanelPresets } from '../../store/panelPresetStore';
 import { useCablingUi } from '../../store/useCablingUi';
 import { usePatterns } from '../../store/usePatterns';
 import { useProject } from '../../store/useProject';
-import { viewStore } from '../../store/viewStore';
+import { managePanelPresets } from '../../store/viewStore';
 import ExportFooter from '../ExportFooter';
 import SectionedSidebar from '../SectionedSidebar';
 import CablingScreenList from './CablingScreenList';
@@ -19,8 +19,6 @@ import PortsSection from './PortsSection';
 import RoutingSection from './RoutingSection';
 import SupplySection from './SupplySection';
 import { useCablingViewProps } from './useCablingViewProps';
-
-const managePresets = () => viewStore.setSettingsOpen(true, 'cabling');
 
 /** The list of screens, then the sections of Data or of Power, over the export button. */
 export default function CablingSidebar() {
@@ -73,7 +71,7 @@ export default function CablingSidebar() {
           { key: 'ports', node: <PortsSection {...props} /> },
         ]
       : [
-          { key: 'panel', node: <PanelPowerSection {...props} onManagePresets={managePresets} /> },
+          { key: 'panel', node: <PanelPowerSection {...props} onManagePresets={managePanelPresets} /> },
           { key: 'supply', node: <SupplySection {...props} /> },
           { key: 'routing', node: <RoutingSection {...props} /> },
           { key: 'circuits', node: <CircuitsSection {...props} /> },
