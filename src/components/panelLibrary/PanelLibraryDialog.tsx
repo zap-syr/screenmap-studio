@@ -102,8 +102,8 @@ export default function PanelLibraryDialog({
   const [selected, setSelected] = useState<string | null>(current?.preset.id ?? null);
   // The tick is for one panel: another one highlighted starts without it
   const [sizeFor, setSizeFor] = useState<string | null>(null);
-  // The same for the checked screens: several are never changed by a tick made for another panel
-  const [allFor, setAllFor] = useState<string | null>(null);
+  // About the screens, not about one panel: it stays while the window is open
+  const [applyAll, setApplyAll] = useState(false);
   const [compact] = useState(() => document.documentElement.dataset.density === 'compact');
 
   const searching = query.trim() !== '';
@@ -149,7 +149,7 @@ export default function PanelLibraryDialog({
   }, [activeId, listId]);
 
   const many = checked !== undefined && checked.length >= 2;
-  const all = many && allFor === activeId;
+  const all = many && applyAll;
   const targets = all ? checked : [screen];
   const fullSize = active && fullPanelSize(active);
   const differs = !!fullSize && targets.some((target) => differsFromSize(target, fullSize));
@@ -472,7 +472,7 @@ export default function PanelLibraryDialog({
             {active && fromScreen && (
               <div className="mt-3 flex flex-col gap-1">
                 {many && (
-                  <Checkbox checked={all} disabled={!canUse} onChange={(on) => setAllFor(on ? activeId! : null)}>
+                  <Checkbox checked={all} disabled={!canUse} onChange={setApplyAll}>
                     <span className="text-caption">Apply to {checked.length} checked screens</span>
                   </Checkbox>
                 )}
@@ -482,7 +482,7 @@ export default function PanelLibraryDialog({
                   ) : !fullSize ? (
                     <li>This panel does not state its size: only its power data is taken.</li>
                   ) : !differs ? (
-                    <li>{all ? `All ${targets.length} screens already have` : `${screen.screenName} already has`} them.</li>
+                    <li>{all ? `All ${targets.length} screens already have` : `${screen.screenName} already has`} this size and resolution.</li>
                   ) : (
                     effects.map((effect) => <li key={effect}>{effect}</li>)
                   )}
