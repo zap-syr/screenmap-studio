@@ -1,31 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { placeCard } from './cardPlace';
+import { placeCard, type CardPlaceInput } from './cardPlace';
 
-const card = { width: 300, height: 100 };
+const grid = { x: 100, y: 200, width: 800, height: 400 };
+const at = (patch: Partial<CardPlaceInput> = {}) =>
+  placeCard({ grid, scale: 1, open: 1, fit: 1, card: { width: 500, height: 70 }, stageWidth: 1200, ...patch });
 
 describe('placeCard', () => {
-  it('stands in the middle of the screen at its natural size', () => {
-    expect(placeCard({ grid: { x: 100, y: 200, width: 800, height: 400 }, zoom: 1, card })).toEqual({
-      x: 500,
-      y: 400,
-      scale: 1,
-    });
+  it('stands under the middle of the screen at its natural size', () => {
+    expect(at()).toEqual({ x: 500, y: 606, scale: 1 });
   });
 
-  it('keeps its share of the screen at every zoom', () => {
-    for (const zoom of [0.05, 0.4, 2, 7]) {
-      const grid = { x: 0, y: 0, width: 800 * zoom, height: 400 * zoom };
-      expect(placeCard({ grid, zoom, card }).scale).toBeCloseTo(zoom);
-    }
+  it('shrinks with the screen below the opening view, the gap too', () => {
+    expect(at({ scale: 0.25 })).toEqual({ x: 500, y: 601.5, scale: 0.25 });
   });
 
-  it('takes at most 60% of a narrow or a low screen', () => {
-    expect(placeCard({ grid: { x: 0, y: 0, width: 250, height: 900 }, zoom: 1, card }).scale).toBeCloseTo(0.5);
-    expect(placeCard({ grid: { x: 0, y: 0, width: 900, height: 50 }, zoom: 1, card }).scale).toBeCloseTo(0.3);
+  it('keeps its natural size from the opening view to Fit', () => {
+    for (const scale of [1, 2, 4]) expect(at({ scale, fit: 4 }).scale).toBe(1);
   });
 
-  it('goes out of view with the screen', () => {
-    const { x, y } = placeCard({ grid: { x: -900, y: -500, width: 800, height: 400 }, zoom: 1, card });
-    expect({ x, y }).toEqual({ x: -500, y: -300 });
+  it('grows with the screen beyond Fit', () => {
+    expect(at({ scale: 3, fit: 1.5 }).scale).toBe(2);
+    expect(at({ scale: 0.8, open: 0.4, fit: 0.4 }).scale).toBe(2);
+  });
+
+  it('is whole in a stage narrower than itself', () => {
+    expect(at({ stageWidth: 416 }).scale).toBeCloseTo(0.8);
+    expect(at({ stageWidth: 416, scale: 0.5 }).scale).toBeCloseTo(0.4);
+  });
+
+  it('leaves the stage with the screen', () => {
+    const { x, y } = at({ grid: { x: -900, y: -500, width: 800, height: 400 } });
+    expect({ x, y }).toEqual({ x: -500, y: -94 });
   });
 });

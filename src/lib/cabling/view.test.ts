@@ -15,9 +15,9 @@ import {
 
 describe('the message of an empty stage', () => {
   it('asks for a chain whenever none is drawn, also on a screen that was routed before', () => {
-    expect(getEmptyStage('data', { problem: null }, null, 0)?.text).toBe(
+    expect(getEmptyStage('data', { problem: null }, null, 0)?.lines).toEqual([
       'Use Auto route, or drag across panels to draw a chain.',
-    );
+    ]);
     expect(getEmptyStage('power', null, { limit: null, problem: null }, 0)?.title).toBe('No circuits yet');
   });
 
@@ -28,7 +28,7 @@ describe('the message of an empty stage', () => {
   it('says how to wire by hand where the next chain is known', () => {
     const card = getEmptyStage('data', { problem: null }, null, 0, 'P1')!;
     expect(card.title).toBe('Wire this screen by hand');
-    expect(card.text).toBe('Click a panel: it becomes the start of P1.');
+    expect(card.lines[0]).toBe('Click a panel to start P1, arrow keys add the next one. Shift + arrow jumps over a gap.');
     expect(card.lines).toHaveLength(2);
   });
 });

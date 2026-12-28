@@ -300,8 +300,10 @@ export default function CablingViewport() {
               width: layout.width * transform.scale,
               height: layout.height * transform.scale,
             }}
-            zoom={transform.scale / fitted.scale}
-            ready={size.width > 0}
+            scale={transform.scale}
+            open={fitted.scale}
+            fit={size.width > 0 ? fitTo(MAX_ZOOM).scale : 1}
+            stageWidth={size.width}
           />
         )}
         {chain && (
@@ -392,7 +394,8 @@ export default function CablingViewport() {
         <StageCaptions
           ref={captionsRef}
           screen={{ units: units > 1 }}
-          lines={captions}
+          // The card of an empty stage stands in their place
+          lines={empty ? [] : captions}
           short={short}
         />
         {!isData && <PlanningNotice short={size.width < SHORT_NOTICE_STAGE} />}

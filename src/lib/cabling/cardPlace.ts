@@ -1,26 +1,34 @@
-/** How the message of an empty stage sits on the screen: as if printed in the middle of its panels. */
+/** Where the message of an empty stage is pinned: under the middle of the panels, moving and zooming with them. */
 import type { Rect, Size } from '../../types/canvas';
 
-/** The most of the screen the card takes, across and down. */
-const SHARE = 0.6;
+/** Between the screen and the card at its natural size. The card and this fit between a fitted screen and the toolbar. */
+const GAP = 6;
+/** Kept free of the card at the two sides of a narrow stage together. */
+const SIDES = 16;
 
 export interface CardPlaceInput {
   /** The box of the panels on the stage, without edge numbers and labels. */
   grid: Rect;
-  /** The zoom against the fitted one. */
-  zoom: number;
+  scale: number;
+  /** The scale the screen opens at, at most the one of Fit. */
+  open: number;
+  /** The scale of the Fit button. */
+  fit: number;
   /** The card at its natural size. */
   card: Size;
+  stageWidth: number;
 }
 
 /**
- * The center of the card and its scale. Both limits grow with the zoom, so the card keeps its share of the screen:
- * its natural size at Fit, less on a screen too small for that.
+ * The top middle of the card and its scale. It has its natural size from the opening view to Fit (they differ on a
+ * small screen, where it would get huge) and follows the zoom of the screen beyond them.
  */
-export function placeCard({ grid, zoom, card }: CardPlaceInput): { x: number; y: number; scale: number } {
-  return {
-    x: grid.x + grid.width / 2,
-    y: grid.y + grid.height / 2,
-    scale: Math.min(zoom, (SHARE * grid.width) / card.width, (SHARE * grid.height) / card.height),
-  };
+export function placeCard({ grid, scale, open, fit, card, stageWidth }: CardPlaceInput): {
+  x: number;
+  y: number;
+  scale: number;
+} {
+  const zoom = scale <= open ? scale / open : Math.max(1, scale / fit);
+  const size = zoom * Math.min(1, (stageWidth - SIDES) / card.width);
+  return { x: grid.x + grid.width / 2, y: grid.y + grid.height + GAP * size, scale: size };
 }
