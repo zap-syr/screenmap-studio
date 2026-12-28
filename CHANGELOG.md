@@ -4,6 +4,83 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.2.0] - 2026-12-28
+
+LED walls can now be planned down to the outputs of the media server and the
+signal and power cables. Before you update: a project with output maps, cabling
+or a panel from the new library is saved in a newer file version, which 1.1.0
+refuses to open.
+
+### Added
+
+#### Outputs
+- An Outputs view that places LED screens in the physical outputs of a media
+  server: Full HD, WUXGA, UHD, WQUXGA, DCI 4K or custom outputs, several output
+  maps per project
+- Auto place, splitting a screen on panel edges, choosing its panels by dragging
+  the edges, rotation in steps of 90 degrees, snapping and typed positions
+- Warnings for overlaps, panels outside of an output or in no output, and
+  screens whose size changed after they were placed
+- A PNG of every output, pixel for pixel, on black or transparent, and a PDF
+  page per output with the positions and the problems found
+
+#### Cabling
+- A Cabling view for the signal and power wiring of LED screens, routed
+  automatically or drawn by hand with the mouse or the arrow keys
+- NovaStar, Brompton and custom controllers, with their ports, backup ports and
+  several units. The limits follow frame rate and bit depth
+- Power circuits from the panel power, voltage, breaker and cable, on one or
+  three phases
+- Front and rear view, the load of every port, circuit and phase, and warnings
+  for overloads, gaps and panels that are not connected, with Fix and Route the
+  rest to repair them
+- Figures that no manufacturer document confirms are marked
+- Cabling sheets in the PDF, seen from the rear, with the list of ports or
+  circuits, and a PNG drawing sheet of the plan
+- Cabling results are a planning aid only: a qualified electrician must verify
+  the power plan
+
+#### Panel library
+- 448 panels of 17 manufacturers, with search and filters for pixel pitch and
+  indoor or outdoor use
+- A Panel field in the screen settings that takes size, resolution and power
+  data from the library, also for all checked screens at once
+- Your own panel presets, with import and export
+
+#### Editing, settings and files
+- An Edit menu with Undo, Redo, Cut, Copy, Paste, Duplicate, Delete and Select
+  all. Undo and redo cover every change of the project
+- A Settings window (File menu or `Ctrl+,`, the app menu or `Cmd+,` on macOS):
+  scrolling, snapping and units, what new screens and the cabling of new
+  projects start with, and the PDF details that stay the same from export to
+  export
+- Feet and pounds in place of meters and kilograms. Lengths can be typed with a
+  unit: mm, cm, m, ft or in
+- Desktop versions: File > Open recent with the last 10 projects, also in the
+  jump list of Windows and the Dock of macOS
+- Desktop versions: default folders for projects and exports, and your own file
+  names for PNG and PDF
+
+### Changed
+- On a touchpad, two fingers now pan the preview and the canvas and a pinch
+  zooms. A mouse wheel still zooms, and Settings can change both
+- Canvas: position and removal of the selected screens are in a small bar at the
+  selection, in place of the Selection section
+- Desktop versions: a file on a server that does not answer no longer holds up
+  the program, which shows "Opening..." while it waits
+
+### Fixed
+- Zooming with the wheel during a pan with the middle button made the view jump
+- `Ctrl+A` in a dialog or in the list of shortcuts highlighted the text of the
+  whole window
+- `Del` did not delete the canvas that was focused in the list of canvases
+- A long list of export errors pushed its Dismiss button out of the window
+- A number field kept the digits typed before a wrong character instead of
+  returning to its former value
+- Desktop versions: the last changes could be lost when the program was ended by
+  force right after them. If an earlier state has to be restored, Save now asks
+  where to save instead of writing over the file
+
 ## [1.1.0] - 2026-12-25
 
 Projects now work like documents: Save writes to the same file, and changes are
