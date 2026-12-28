@@ -19,18 +19,20 @@
   <img src="docs/images/led-screen.webp" width="100%" alt="ScreenMap Studio showing the test pattern of an LED screen of 16 x 9 panels with numbered panels, color bars and cut-out corners, with the screen list and panel settings on the left">
 </p>
 
-ScreenMap Studio is made for video engineers, LED and projection technicians and media server operators. Describe the screens and surfaces of a show, and get the pictures to put on them, the pixel layout for the media server and a drawing set to hand to the client or the crew.
+ScreenMap Studio is made for video engineers, LED and projection technicians and media server operators. Describe the screens and surfaces of a show, and get the pictures to put on them, the pixel layout for the media server, a cabling plan and a drawing set to hand to the client or the crew.
 
 - **LED walls:** test patterns built from panels, at the exact resolution of the wall
-- **Canvas:** several screens arranged into one pixel map, with the position of each
+- **Canvas and Outputs:** screens arranged into one pixel map and into the outputs of the media server
+- **Cabling:** signal and power wiring of LED walls
 - **Projection:** surfaces in meters, blended projectors, one test image per projector
-- **Output:** PNG at native resolution and PDF drawings, all kept in one project file
+- **Export:** PNG at native resolution and PDF drawings, all kept in one project file
 
 ## LED screens
 
-A screen is described the way it is built: panel size, pixel pitch (the distance between LED centers, which sets the resolution of a panel) and the number of panels across and down. The program works out the resolution and the size in meters.
+A screen is described the way it is built: panel size, pixel pitch (the distance between LED centers, which sets the resolution of a panel) and the number of panels across and down. The program works out the resolution and the size in meters or feet.
 
 - Panel sizes of 500 x 500, 500 x 1000 and 1000 x 500 mm and pixel pitches from P0.93 to P5.9 as presets, or your own values
+- A library of 448 panels of 17 manufacturers, with search and filters: choose a panel to take its size, resolution and power data
 - Panel numbers (row, column), diagonals, corner and center circles, screen name, color bars with gray steps and black and white levels, and a logo, each switched on or off per screen
 - Ten color themes
 - Panels removed with `Ctrl+click` for arches, steps and openings; they are transparent in the exported picture
@@ -40,6 +42,11 @@ A screen is described the way it is built: panel size, pixel pitch (the distance
   <img src="docs/images/exported-pattern.png" width="720" alt="Exported test pattern of 2304 x 1536 pixels named BACK WALL in magenta, with stepped top corners and a doorway made of removed panels">
 </p>
 <p align="center"><sub>An exported pattern at its own resolution, 2304 x 1536 px. The removed panels are transparent.</sub></p>
+
+<p align="center">
+  <img src="docs/images/panel-library.webp" width="100%" alt="Panel library window with a search field, pitch and indoor or outdoor filters, a list of LED panels and the data of the highlighted one">
+</p>
+<p align="center"><sub>The panel library. Check its figures against the data sheet of your panel.</sub></p>
 
 ## Canvas: the pixel map
 
@@ -55,9 +62,46 @@ The canvas is the picture the media server or processor sends out: every screen 
 </p>
 <p align="center"><sub>Five screens in one pixel map, with the position of each and the total resolution.</sub></p>
 
+## Outputs
+
+Outputs sets which part of which LED screen goes to each physical output of the media server.
+
+- Outputs in Full HD, WUXGA, UHD, WQUXGA, DCI 4K or a custom size, and several output maps per project
+- Drag screens into the outputs or use **Auto place**
+- Cut a screen into slices (blocks of whole panels), split it between outputs and rotate it in steps of 90 degrees
+- Warnings for overlaps, panels outside of an output or in no output, and screens resized after they were placed
+- A PNG of every output, pixel for pixel, on black or transparent, and a PDF page per output
+
+<p align="center">
+  <img src="docs/images/outputs.webp" width="100%" alt="Outputs view with five LED screens placed in two outputs of 3840 x 2160 pixels, the wide header screen split between them and its position, split, rotate and remove controls in a small bar">
+</p>
+<p align="center"><sub>Five screens in two UHD outputs. The header is wider than one output, so it is split between both.</sub></p>
+
+## Cabling
+
+Cabling plans how the panels of an LED screen are connected for signal and for power.
+
+- Routing done automatically, or drawn by hand with the mouse or the arrow keys, seen from the front or the rear
+- NovaStar, Brompton and custom controllers: the load of every port (an output of the controller), backup ports and several units
+- Power circuits from panel power, voltage, breaker and cable, on one or three phases
+- Warnings for overloads, gaps and panels that are not connected, with ways to repair them
+- Cabling sheets in the PDF and as PNG, with the drawing and the list of ports or circuits
+
+Cabling is a planning aid only: the results rest on the values you enter, and a qualified electrician must verify the power plan.
+
+<p align="center">
+  <img src="docs/images/cabling.webp" width="100%" alt="Cabling view with the signal wiring of the LED wall MAIN: nine ports in different colors, one chain of panels per row, and a list with the panels, pixels and load of every port">
+</p>
+<p align="center"><sub>Signal cabling of a wall of 136 panels on nine ports, with the load of each port.</sub></p>
+
+<p align="center">
+  <img src="docs/images/cabling-sheet.webp" width="100%" alt="Exported drawing sheet titled MAIN - Data cabling with the chains of nine ports, a table of ports with their load, a legend, the number of cables and a title block">
+</p>
+<p align="center"><sub>The same plan as an exported sheet for the crew.</sub></p>
+
 ## Projection
 
-A surface is entered in meters. Its resolution is fitted to a width, a height, a number of pixels per meter, or to a grid of identical projectors.
+A surface is entered in meters or feet. Its resolution is fitted to a width, a height, a number of pixels per meter, or to a grid of identical projectors.
 
 - A metric test pattern: checkerboard, grid lines, meter scale, center cross, surface name and size
 - Up to 8 projectors across and 4 down, in WUXGA, Full HD, WQXGA, 4K UHD or a custom resolution
@@ -82,13 +126,14 @@ Turn the project into a drawing set on A4 or A3 landscape, with a live preview t
 - A cover page with the project title and pictures, or one full page picture
 - Screen pages (1 to 4 screens per page) with resolution, size, panel count and panel data
 - Canvas pages with the layout and the position of every screen
+- Cabling sheets for signal and power, and a page for every output of an output map
 - Projection surface pages, with a table of projectors for a split surface
 - Your own pages with your own pictures, such as masks or content templates
 - A file delivery specification for content makers: media server, codecs, frame rate, file naming, comments and download links
 - A title block on every sheet with project, client, venue, author, version, date, company logo and page number
 
 <p align="center">
-  <img src="docs/images/pdf-export.webp" width="100%" alt="PDF export dialog with the content list and page settings on the left and a preview of the cover page on the right">
+  <img src="docs/images/pdf-export.webp" width="100%" alt="PDF export dialog with the content list of screens, canvases, cabling and output maps and the page settings on the left and a preview of the cover page on the right">
 </p>
 <p align="center"><sub>Choose the content, fill in the title block and check the pages before downloading.</sub></p>
 
@@ -99,19 +144,20 @@ Turn the project into a drawing set on A4 or A3 landscape, with a live preview t
 
 ## Projects
 
-A project holds the screens, canvases, surfaces, cover and custom pages in one `.smstudio` file. Files saved as `.pixelmap`, the extension of the former name PixelMap Studio, still open.
+A project holds the screens, canvases, output maps, cabling, surfaces, cover and custom pages in one `.smstudio` file. Files saved as `.pixelmap`, the extension of the former name PixelMap Studio, still open. A project with output maps, cabling or a panel from the library cannot be opened by versions before 1.2.0.
 
-- Open a project, or add the screens, canvases and surfaces of another file to the current one
+- Open a project, or add the content of another file to the current one
 - Save writes to the same file, Save as makes a new one; a dot at the project name marks changes that are not in the file yet
 - New and Open ask before unsaved changes are lost, and the desktop versions ask before closing
 - The work is also saved automatically while you edit, in case the program is interrupted
-- Undo and redo of every change from the Edit menu or with `Ctrl+Z` and `Ctrl+Y` (`Cmd+Z` and `Shift+Cmd+Z` on macOS)
+- Undo and redo of changes from the Edit menu or with `Ctrl+Z` and `Ctrl+Y` (`Cmd+Z` and `Shift+Cmd+Z` on macOS)
+- **Settings** hold what stays the same between projects: units (meters and kg or feet and lb), scrolling and snapping, defaults for new screens and cabling, and your company details for the PDF
 
 There are no accounts, no analytics and no uploads: your projects and pictures stay on your computer.
 
 ## Desktop versions
 
-Desktop versions for Windows and macOS are published on the [Releases page](https://github.com/zap-syr/screenmap-studio/releases/latest).
+Desktop versions for Windows and macOS are published on the [Releases page](https://github.com/zap-syr/screenmap-studio/releases/latest). They add a list of recent files, default folders and your own file names for exports.
 
 ## License
 
