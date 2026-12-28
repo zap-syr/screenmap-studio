@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [1.2.0] - 2026-12-27
+## [1.2.0] - 2026-12-28
 
 LED walls can now be planned down to the outputs of the media server and the
 signal and power cables. Before you update: a project with output maps, cabling
