@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { StageView } from '../lib/cabling/cardPlace';
 import { createCablingUi, type CablingUi } from '../lib/cabling/ui';
 import { NO_SIDEBAR_SCROLL, type SidebarScroll } from '../lib/sidebarScroll';
-import type { ViewTransform } from '../lib/viewZoom';
 import { CablingUiContext, type CablingUiContextValue } from './CablingUiContext';
 import { getPlace, setPlace, usePlace } from './placeStore';
 
@@ -23,9 +23,9 @@ export function CablingUiProvider({ children }: { children: ReactNode }) {
     setStored(next);
   }, []);
 
-  const views = useRef(new Map<string, ViewTransform | null>());
+  const views = useRef(new Map<string, StageView | null>());
   const getView = useCallback((key: string) => views.current.get(key) ?? null, []);
-  const setView = useCallback((key: string, view: ViewTransform | null) => {
+  const setView = useCallback((key: string, view: StageView | null) => {
     views.current.set(key, view);
   }, []);
   const scroll = useRef<SidebarScroll>(NO_SIDEBAR_SCROLL);
