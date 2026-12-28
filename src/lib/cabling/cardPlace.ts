@@ -1,5 +1,6 @@
 /** Where the message of an empty stage is pinned: under the middle of the panels, moving and zooming with them. */
 import type { Rect, Size } from '../../types/canvas';
+import type { ViewTransform } from '../viewZoom';
 
 /** Between the screen and the card at its natural size. The card and this fit between a fitted screen and the toolbar. */
 const GAP = 6;
@@ -18,6 +19,15 @@ export interface CardPlaceInput {
   card: Size;
   stageWidth: number;
 }
+
+/** What the size of the card is measured against. */
+export type CardReference = Pick<CardPlaceInput, 'open' | 'fit' | 'stageWidth'>;
+
+/**
+ * A view set by the user. It keeps the reference of the stage it was last fitted in: the screen keeps its zoom when
+ * the window is resized, so the card must keep its size too.
+ */
+export type StageView = ViewTransform & { reference: CardReference };
 
 /**
  * The top middle of the card and its scale. It has its natural size from the opening view to Fit (they differ on a

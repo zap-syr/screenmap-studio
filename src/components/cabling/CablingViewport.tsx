@@ -4,6 +4,7 @@ import { useElementSize } from '../../hooks/useElementSize';
 import { useViewportCommands } from '../../hooks/useViewportCommands';
 import { useWheelGestures } from '../../hooks/useWheelGestures';
 import { getCaptions } from '../../lib/cabling/captions';
+import type { CardReference, StageView } from '../../lib/cabling/cardPlace';
 import { fitsPort } from '../../lib/cabling/data';
 import { createDataRouting } from '../../lib/cabling/defaults';
 import { hasPanelLabels } from '../../lib/cabling/draw';
@@ -122,21 +123,30 @@ export default function CablingViewport() {
   const fitTo = (max: number) =>
     fitStage(layout, size, { captions: captionsSize.height, units }, { min: MIN_ZOOM, max });
   const fitted = size.width > 0 ? fitTo(1) : { x: 0, y: 0, scale: 1 };
-  const transform = zoom.view ?? fitted;
-  const fittedRef = useRef(fitted);
+  const reference: CardReference = {
+    open: fitted.scale,
+    fit: size.width > 0 ? fitTo(MAX_ZOOM).scale : 1,
+    stageWidth: size.width,
+  };
+  const transform: StageView = zoom.view ?? { ...fitted, reference };
+  const fittedRef = useRef(transform);
   useLayoutEffect(() => {
-    fittedRef.current = fitted;
+    fittedRef.current = { ...fitted, reference };
   });
   const setView = useCallback(
     (update: (v: ViewTransform) => ViewTransform) =>
-      setZoom((z) => ({ ...z, view: update(z.view ?? fittedRef.current) })),
+      setZoom((z) => {
+        const from = z.view ?? fittedRef.current;
+        return { ...z, view: { ...update(from), reference: from.reference } };
+      }),
     [],
   );
 
   const center = { x: size.width / 2, y: size.height / 2 };
   const zoomBy = (factor: number) => setView((v) => zoomViewAround(v, factor, center, MIN_ZOOM, MAX_ZOOM));
   const zoomTo = (scale: number) => setView((v) => setViewScaleAround(v, scale, center, MIN_ZOOM, MAX_ZOOM));
-  const fit = () => setView(() => fitTo(MAX_ZOOM));
+  // Fit alone takes the reference anew: the screen is fitted to this stage
+  const fit = () => setZoom((z) => ({ ...z, view: { ...fitTo(MAX_ZOOM), reference } }));
   const canZoomIn = transform.scale < MAX_ZOOM;
   const canZoomOut = transform.scale > MIN_ZOOM;
   useWheelGestures(containerRef, (gesture, pointer) => {
@@ -301,9 +311,7 @@ export default function CablingViewport() {
               height: layout.height * transform.scale,
             }}
             scale={transform.scale}
-            open={fitted.scale}
-            fit={size.width > 0 ? fitTo(MAX_ZOOM).scale : 1}
-            stageWidth={size.width}
+            {...transform.reference}
           />
         )}
         {chain && (
