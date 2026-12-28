@@ -6,7 +6,7 @@ import { useWheelGestures } from '../../hooks/useWheelGestures';
 import { getCaptions } from '../../lib/cabling/captions';
 import { fitsPort } from '../../lib/cabling/data';
 import { createDataRouting } from '../../lib/cabling/defaults';
-import { EDGE_NUMBER_ROOM, hasPanelLabels } from '../../lib/cabling/draw';
+import { hasPanelLabels } from '../../lib/cabling/draw';
 import { isChainFull } from '../../lib/cabling/fix';
 import {
   SHORT_CAPTIONS, STAGE_ROOM, fitStage, getStageLayout, getUnitGroups, isShortStage,
@@ -35,15 +35,11 @@ import CablingStage from './CablingStage';
 import ChainBar from './ChainBar';
 import { getScreenView } from './getScreenView';
 import StageBar from './StageBar';
-import StageCaptions, { EmptyMessage, PlacedCard, PlanningNotice } from './StageCaptions';
+import StageCaptions, { PlacedCard, PlanningNotice } from './StageCaptions';
 import { useCablingViewProps } from './useCablingViewProps';
 
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
-/** Between the screen and the message of an empty stage below it. */
-const EMPTY_GAP = 16;
-/** The title ends above this. */
-const BELOW_TITLE = 56;
 /** A window under 1440 px: the planning notice then says itself short. */
 const SHORT_NOTICE_STAGE = 1100;
 
@@ -228,11 +224,8 @@ export default function CablingViewport() {
     offered === null
       ? getEmptyStage(ui.mode, view.data.result, view.powerResult, chains.length, created ? next.label : null)
       : null;
-  // The message of an empty stage: under the screen, and where there is no room for it, over the screen, above the
-  // captions. The card of wiring by hand takes a free side of the screen
   const short = isShortStage(size);
   const captionsHeight = short ? SHORT_CAPTIONS : captionsSize.height;
-  const emptyTop = transform.y + layout.height * transform.scale + EMPTY_GAP;
   const [hidden, setHidden] = useState({ labels: false, lengths: false, top: 0, bottom: 0 });
   const captions = getCaptions({
     power: !isData,
@@ -297,6 +290,20 @@ export default function CablingViewport() {
           onStatus={(value) => setStatus({ ...value, at: null })}
           onDrawn={setHidden}
         />
+        {/* Right after the drawing: the controls and captions lie over it */}
+        {empty && (
+          <PlacedCard
+            message={empty}
+            grid={{
+              x: transform.x,
+              y: transform.y,
+              width: layout.width * transform.scale,
+              height: layout.height * transform.scale,
+            }}
+            zoom={transform.scale / fitted.scale}
+            ready={size.width > 0}
+          />
+        )}
         {chain && (
           <ChainBar
             chain={chain}
@@ -388,29 +395,6 @@ export default function CablingViewport() {
           lines={captions}
           short={short}
         />
-        {empty &&
-          (empty.lines ? (
-            <PlacedCard
-              message={empty}
-              screen={screenBox}
-              numbers={hasPanelLabels(layout, transform.scale) ? { top: 0, left: 0 } : EDGE_NUMBER_ROOM}
-              view={size}
-              controls={controls}
-              bottom={bottomBand}
-              gap={EMPTY_GAP}
-            />
-          ) : (
-            // A spacer that gives way keeps the message inside the stage, whatever its height
-            <div
-              className="pointer-events-none absolute inset-x-6 flex flex-col items-center"
-              style={{ top: BELOW_TITLE, bottom: STAGE_ROOM.toolbar + captionsHeight }}
-            >
-              <div className="min-h-0 shrink" style={{ flexBasis: Math.max(0, emptyTop - BELOW_TITLE) }} />
-              <div className="shrink-0">
-                <EmptyMessage {...empty} />
-              </div>
-            </div>
-          ))}
         {!isData && <PlanningNotice short={size.width < SHORT_NOTICE_STAGE} />}
 
         <ZoomToolbar

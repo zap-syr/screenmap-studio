@@ -40,7 +40,7 @@ export interface BarPlaceInput {
 const meets = (r: Rect, top: number, bottom: number) => r.y < bottom && r.y + r.height > top;
 
 /** The value of [min, max] nearest to `ideal` that lies in none of the open ranges `blocked`, or null. */
-export function nearestFree(
+function nearestFree(
   ideal: number,
   min: number,
   max: number,

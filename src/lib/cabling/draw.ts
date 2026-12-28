@@ -61,7 +61,7 @@ export interface Drawn {
 }
 
 /** What the numbers at the edges take above and left of the screen. */
-export const EDGE_NUMBER_ROOM = { top: 15, left: 22 } as const;
+const EDGE_NUMBER_ROOM = { top: 15, left: 22 } as const;
 
 /** A panel smaller than this on screen has no label of its own: its column and row are numbered at the edges. */
 export const hasPanelLabels = (layout: StageLayout, scale: number) =>
