@@ -7,41 +7,38 @@ import { PLANNING_NOTICE, PLANNING_SHORT, REAR_NUMBERS_CAPTION, type Caption } f
 import type { EmptyStage } from '../../lib/cabling/view';
 import Tooltip from '../ui/Tooltip';
 
-/**
- * The message of a stage without chains; framed, as it may lie over the screen. The card of wiring by hand lets
- * the pointer through to the panels under it.
- */
-export function EmptyMessage({ title, text, lines }: EmptyStage) {
-  if (lines) {
-    return (
-      <div className="flex max-w-84 flex-col gap-1.5 rounded-panel border border-line bg-panel/95 px-4 py-3 shadow-popover">
-        <p className="text-title font-semibold text-fg">{title}</p>
-        {[text, ...lines].map((line) => (
-          <p key={line} className="text-body text-fg-muted">
-            {line}
-          </p>
-        ))}
-      </div>
-    );
-  }
+/** The message of a stage without chains: wide and flat, to fit between a fitted screen and the zoom toolbar. */
+function EmptyMessage({ title, lines }: EmptyStage) {
   return (
-    <div className="rounded-control border border-line bg-panel/90 px-4 py-1.5 text-center">
+    <div className="max-w-160 rounded-control border border-line bg-panel px-4 py-1 text-center text-balance">
       <p className="text-title font-semibold text-fg">{title}</p>
-      <p className="text-body text-fg-muted">{text}</p>
+      {lines.map((line) => (
+        <p key={line} className="text-body text-fg-muted">
+          {line}
+        </p>
+      ))}
     </div>
   );
 }
 
-/** The card of wiring by hand, at its own size in a place that follows the screen. */
-export function PlacedCard({ message, ...stage }: { message: EmptyStage } & Omit<CardPlaceInput, 'card'>) {
+interface PlacedCardProps extends Omit<CardPlaceInput, 'card'> {
+  message: EmptyStage;
+}
+
+/** The message pinned under the screen. It lets the pointer through to the panels it may lie over. */
+export function PlacedCard({ message, ...stage }: PlacedCardProps) {
   const [ref, card] = useElementSize<HTMLDivElement>();
-  const { x, y } = placeCard({ ...stage, card });
+  const { x, y, scale } = placeCard({ ...stage, card });
   return (
     <div
       ref={ref}
-      className="pointer-events-none absolute w-max max-w-[calc(100%-0.5rem)]"
-      // Until it is measured it has no right place
-      style={{ left: x, top: y, visibility: card.width > 0 && stage.view.width > 0 ? 'visible' : 'hidden' }}
+      className="pointer-events-none absolute top-0 left-0 w-max origin-top-left"
+      // Not transformed until it is measured: the first measurement must be of its natural size
+      style={
+        stage.stageWidth > 0 && card.width > 0
+          ? { transform: `translate(${x}px, ${y}px) scale(${scale}) translate(-50%, 0)` }
+          : { visibility: 'hidden' }
+      }
     >
       <EmptyMessage {...message} />
     </div>

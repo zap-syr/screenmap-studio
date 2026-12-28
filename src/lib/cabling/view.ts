@@ -353,9 +353,7 @@ export function getPowerMetrics({ totals }: Pick<PowerResult, 'totals'>, units: 
 
 export interface EmptyStage {
   title: string;
-  text: string;
-  /** The first-use card of wiring by hand: its further lines. */
-  lines?: string[];
+  lines: string[];
 }
 
 /**
@@ -372,19 +370,18 @@ export function getEmptyStage(
   if (chains > 0) return null;
   const title = mode === 'data' ? 'No chains yet' : 'No circuits yet';
   if (mode === 'data') {
-    if (data?.problem === 'no-controller') return { title, text: NO_CONTROLLER_TEXT };
-    if (data?.problem) return { title, text: NO_PORT_LIMIT_TEXT };
+    if (data?.problem === 'no-controller') return { title, lines: [NO_CONTROLLER_TEXT] };
+    if (data?.problem) return { title, lines: [NO_PORT_LIMIT_TEXT] };
   } else {
-    if (power?.problem === 'no-power') return { title, text: NO_POWER_TEXT };
-    if (power?.problem === 'voltage') return { title, text: VOLTAGE_TEXT };
+    if (power?.problem === 'no-power') return { title, lines: [NO_POWER_TEXT] };
+    if (power?.problem === 'voltage') return { title, lines: [VOLTAGE_TEXT] };
   }
   const what = mode === 'data' ? 'chain' : 'circuit';
-  if (!next) return { title, text: `Use Auto route, or drag across panels to draw a ${what}.` };
+  if (!next) return { title, lines: [`Use Auto route, or drag across panels to draw a ${what}.`] };
   return {
     title: 'Wire this screen by hand',
-    text: `Click a panel: it becomes the start of ${next}.`,
     lines: [
-      'Arrow keys add the next panel. Shift + arrow jumps over a gap.',
+      `Click a panel to start ${next}, arrow keys add the next one. Shift + arrow jumps over a gap.`,
       'Or drag across panels with the mouse. Auto routes the whole screen.',
     ],
   };
